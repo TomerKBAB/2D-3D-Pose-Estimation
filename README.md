@@ -84,7 +84,8 @@ This writes a 256×256 RAW file and a PNG preview.
 |-----|--------|
 | **↑ / ↓** | Throttle ascend / descend |
 | **← / →** | Rotate camera left / right (yaw) |
-| **Page Up / Page Down** | Gimbal pitch up / down |
+| **Page Up / Page Down** | Throttle up / down |
+| **Up / Down** | Gimbal pitch up / down |
 | **`<` / `>`** (comma/period) | Throttle descend / ascend (alternate) |
 | **A / D** (or **Q / E**) | Roll/strafe left / right |
 | **W / S** | Move forward / backward in XZ plane (Y locked) |
@@ -103,7 +104,7 @@ This writes a 256×256 RAW file and a PNG preview.
 
 ## Part A — Navigation & Recording
 
-1. Fly with **W/S** forward/backward, **A/D** left/right roll-strafe, **←/→** yaw, **↑/↓** throttle, and **Page Up/Page Down** gimbal pitch (`<`/`>` are alternate throttle keys).
+1. Fly with **W/S** forward/backward, **A/D** left/right roll-strafe, **←/→** yaw, **Page Up/Page Down** throttle, and **↑/↓** gimbal pitch (`<`/`>` are alternate throttle keys).
 2. Press **R** to start recording.
 3. Fly to interesting viewpoints and press **B** to bookmark each pose.
 4. Press **R** again to stop recording.

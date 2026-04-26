@@ -7,8 +7,8 @@ Top-level application controller.
 
 Application Modes
 -----------------
-  NAVIGATE  – default; arrow keys move the camera.
-  PLAYBACK  – arrow keys step through recorded poses.
+  NAVIGATE  – default; left/right arrows + page keys move the camera.
+  PLAYBACK  – arrow keys + page keys step through recorded poses.
   PICK      – left-click terrain in Camera View to add correspondences.
 """
 
@@ -141,11 +141,11 @@ class App:
         elif key == glfw.KEY_X:
             self.picker.clear()
 
-        # Arrow keys in PLAYBACK mode
+        # Arrow/page keys in PLAYBACK mode
         elif self.mode == AppMode.PLAYBACK:
-            if key == glfw.KEY_RIGHT or key == glfw.KEY_UP:
+            if key == glfw.KEY_RIGHT or key == glfw.KEY_PAGE_UP:
                 self.recorder.step_forward(self.camera)
-            elif key == glfw.KEY_LEFT or key == glfw.KEY_DOWN:
+            elif key == glfw.KEY_LEFT or key == glfw.KEY_PAGE_DOWN:
                 self.recorder.step_backward(self.camera)
 
     # continuous movement (per-frame, respects key-repeat)
@@ -156,14 +156,14 @@ class App:
 
         p = self._pressed
 
-        if glfw.KEY_UP    in p: self.camera.move_up()
-        if glfw.KEY_DOWN  in p: self.camera.move_down()
+        if glfw.KEY_PAGE_UP   in p: self.camera.move_up()
+        if glfw.KEY_PAGE_DOWN in p: self.camera.move_down()
         if glfw.KEY_LEFT  in p: self.camera.yaw_left()
         if glfw.KEY_RIGHT in p: self.camera.yaw_right()
 
         # Gimbal pitch
-        if glfw.KEY_PAGE_UP   in p: self.camera.pitch_up()
-        if glfw.KEY_PAGE_DOWN in p: self.camera.pitch_down()
+        if glfw.KEY_UP   in p: self.camera.pitch_up()
+        if glfw.KEY_DOWN in p: self.camera.pitch_down()
 
         # Vertical (alternate keys)
         if glfw.KEY_COMMA  in p: self.camera.move_down()   # '<'

@@ -61,8 +61,10 @@ class Camera:
     Call ``apply()`` to load the view matrix into the current GL matrix stack.
     """
 
-    MOVE_SPEED   = 0.15   # units per frame
-    ROTATE_SPEED = 0.025  # radians per frame
+    XY_MOVE_SPEED   = 0.15   # units per frame (W/A/S/D, planar motion)
+    YAW_SPEED       = 0.015  # radians per frame (left/right arrows)
+    PITCH_SPEED     = 0.025  # radians per frame (page up/down)
+    HEIGHT_SPEED    = 0.15   # units per frame (up/down arrows)
 
     def __init__(self,
                  position: np.ndarray = None,
@@ -121,7 +123,7 @@ class Camera:
         if n < 1e-9:
             return
         planar_forward /= n
-        self.position += planar_forward * self.MOVE_SPEED * amount
+        self.position += planar_forward * self.XY_MOVE_SPEED * amount
 
     def move_backward(self, amount: float = 1.0):
         # Constrain backward motion to the XZ plane (keep Y unchanged).
@@ -131,31 +133,31 @@ class Camera:
         if n < 1e-9:
             return
         planar_forward /= n
-        self.position -= planar_forward * self.MOVE_SPEED * amount
+        self.position -= planar_forward * self.XY_MOVE_SPEED * amount
 
     def strafe_left(self, amount: float = 1.0):
-        self.position -= self.right * self.MOVE_SPEED * amount
+        self.position -= self.right * self.XY_MOVE_SPEED * amount
 
     def strafe_right(self, amount: float = 1.0):
-        self.position += self.right * self.MOVE_SPEED * amount
+        self.position += self.right * self.XY_MOVE_SPEED * amount
 
     def move_up(self, amount: float = 1.0):
-        self.position[1] += self.MOVE_SPEED * amount
+        self.position[1] += self.HEIGHT_SPEED * amount
 
     def move_down(self, amount: float = 1.0):
-        self.position[1] -= self.MOVE_SPEED * amount
+        self.position[1] -= self.HEIGHT_SPEED * amount
 
     def yaw_left(self, amount: float = 1.0):
-        self._apply_yaw( self.ROTATE_SPEED * amount)
+        self._apply_yaw( self.YAW_SPEED * amount)
 
     def yaw_right(self, amount: float = 1.0):
-        self._apply_yaw(-self.ROTATE_SPEED * amount)
+        self._apply_yaw(-self.YAW_SPEED * amount)
 
     def pitch_up(self, amount: float = 1.0):
-        self._apply_pitch( self.ROTATE_SPEED * amount)
+        self._apply_pitch( self.PITCH_SPEED * amount)
 
     def pitch_down(self, amount: float = 1.0):
-        self._apply_pitch(-self.ROTATE_SPEED * amount)
+        self._apply_pitch(-self.PITCH_SPEED * amount)
 
     # pose snapshot / restore
 
