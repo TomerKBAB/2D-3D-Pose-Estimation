@@ -152,20 +152,24 @@ class App:
 
         p = self._pressed
 
-        if glfw.KEY_UP    in p: self.camera.move_forward()
-        if glfw.KEY_DOWN  in p: self.camera.move_backward()
+        if glfw.KEY_UP    in p: self.camera.move_up()
+        if glfw.KEY_DOWN  in p: self.camera.move_down()
         if glfw.KEY_LEFT  in p: self.camera.yaw_left()
         if glfw.KEY_RIGHT in p: self.camera.yaw_right()
 
-        # Vertical
+        # Gimbal pitch
+        if glfw.KEY_PAGE_UP   in p: self.camera.pitch_up()
+        if glfw.KEY_PAGE_DOWN in p: self.camera.pitch_down()
+
+        # Vertical (alternate keys)
         if glfw.KEY_COMMA  in p: self.camera.move_down()   # '<'
         if glfw.KEY_PERIOD in p: self.camera.move_up()     # '>'
 
-        # Optional strafe: Q/E, pitch: W/S (bonus DOF)
-        if glfw.KEY_Q in p: self.camera.strafe_left()
-        if glfw.KEY_E in p: self.camera.strafe_right()
-        if glfw.KEY_W in p: self.camera.pitch_up()
-        if glfw.KEY_S in p: self.camera.pitch_down()
+        # Optional strafe: A/D (plus Q/E), forward/back: W/S
+        if glfw.KEY_Q in p or glfw.KEY_A in p: self.camera.strafe_left()
+        if glfw.KEY_E in p or glfw.KEY_D in p: self.camera.strafe_right()
+        if glfw.KEY_W in p: self.camera.move_forward()
+        if glfw.KEY_S in p: self.camera.move_backward()
 
     # picking
 
