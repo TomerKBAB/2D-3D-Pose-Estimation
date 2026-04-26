@@ -14,7 +14,7 @@ Application Modes
 
 import os
 import numpy as np
-import glfw
+import glfw  # pyright: ignore[reportMissingImports]
 from OpenGL.GL import *
 
 from core.camera   import Camera

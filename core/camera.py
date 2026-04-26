@@ -212,7 +212,7 @@ class Camera:
 
     def get_rotation_vector(self) -> np.ndarray:
         """Return OpenCV-compatible rvec (Rodrigues) from orientation quaternion."""
-        import cv2
+        import cv2  # pyright: ignore[reportMissingImports]
         R3 = self.rotation_matrix[:3, :3]
         # Camera→World rotation; OpenCV wants World→Camera
         R_cv = R3.T
@@ -227,7 +227,7 @@ class Camera:
 
     def set_from_rvec_tvec(self, rvec: np.ndarray, tvec: np.ndarray):
         """Load pose from OpenCV solvePnP output (rvec, tvec)."""
-        import cv2
+        import cv2  # pyright: ignore[reportMissingImports]
         R_cv, _ = cv2.Rodrigues(rvec)
         # OpenCV: World→Camera.  OpenGL: Camera→World = R_cv.T
         R_gl = R_cv.T
