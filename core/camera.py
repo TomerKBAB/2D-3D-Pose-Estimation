@@ -114,10 +114,24 @@ class Camera:
     # movement
 
     def move_forward(self, amount: float = 1.0):
-        self.position += self.forward * self.MOVE_SPEED * amount
+        # Constrain forward motion to the XZ plane (keep Y unchanged).
+        planar_forward = self.forward.copy()
+        planar_forward[1] = 0.0
+        n = np.linalg.norm(planar_forward)
+        if n < 1e-9:
+            return
+        planar_forward /= n
+        self.position += planar_forward * self.MOVE_SPEED * amount
 
     def move_backward(self, amount: float = 1.0):
-        self.position -= self.forward * self.MOVE_SPEED * amount
+        # Constrain backward motion to the XZ plane (keep Y unchanged).
+        planar_forward = self.forward.copy()
+        planar_forward[1] = 0.0
+        n = np.linalg.norm(planar_forward)
+        if n < 1e-9:
+            return
+        planar_forward /= n
+        self.position -= planar_forward * self.MOVE_SPEED * amount
 
     def strafe_left(self, amount: float = 1.0):
         self.position -= self.right * self.MOVE_SPEED * amount

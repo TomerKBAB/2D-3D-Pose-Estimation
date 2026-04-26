@@ -133,6 +133,10 @@ class App:
         elif key == glfw.KEY_T:
             self.renderer.toggle_diff()
 
+        # O key: toggle camera-view crosshair
+        elif key == glfw.KEY_O:
+            self.renderer.toggle_crosshair()
+
         # X key: clear picks
         elif key == glfw.KEY_X:
             self.picker.clear()

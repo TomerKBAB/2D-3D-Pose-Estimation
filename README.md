@@ -87,7 +87,7 @@ This writes a 256×256 RAW file and a PNG preview.
 | **Page Up / Page Down** | Gimbal pitch up / down |
 | **`<` / `>`** (comma/period) | Throttle descend / ascend (alternate) |
 | **A / D** (or **Q / E**) | Roll/strafe left / right |
-| **W / S** | Roll/move forward / backward |
+| **W / S** | Move forward / backward in XZ plane (Y locked) |
 | **R** | Toggle Record Mode |
 | **B** | (In Record Mode) Bookmark current pose |
 | **Ctrl+R** | Enter / exit Playback Mode |
@@ -96,6 +96,7 @@ This writes a 256×256 RAW file and a PNG preview.
 | **X** | Clear all picks |
 | **C** | Compute estimated pose (requires ≥4 picks) |
 | **T** | Toggle Camera-View diff overlay |
+| **O** | Toggle center crosshair (`+`) in Camera View |
 | **ESC** | Quit |
 
 ---
