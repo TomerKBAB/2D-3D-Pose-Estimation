@@ -16,7 +16,7 @@ Heightmap format
 import os
 import math
 import numpy as np
-import cv2
+import cv2  # pyright: ignore[reportMissingImports]
 from OpenGL.GL import *
 from OpenGL.arrays import vbo as glvbo
 

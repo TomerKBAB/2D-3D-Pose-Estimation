@@ -19,7 +19,7 @@ ESC             : quit
 """
 
 import sys
-import glfw
+import glfw  # pyright: ignore[reportMissingImports]
 from OpenGL.GL import *
 
 from core.app import App

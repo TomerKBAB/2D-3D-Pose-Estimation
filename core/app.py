@@ -7,14 +7,14 @@ Top-level application controller.
 
 Application Modes
 -----------------
-  NAVIGATE  – default; arrow keys move the camera.
-  PLAYBACK  – arrow keys step through recorded poses.
+  NAVIGATE  – default; left/right arrows + page keys move the camera.
+  PLAYBACK  – arrow keys + page keys step through recorded poses.
   PICK      – left-click terrain in Camera View to add correspondences.
 """
 
 import os
 import numpy as np
-import glfw
+import glfw  # pyright: ignore[reportMissingImports]
 from OpenGL.GL import *
 
 from core.camera   import Camera
@@ -133,15 +133,19 @@ class App:
         elif key == glfw.KEY_T:
             self.renderer.toggle_diff()
 
+        # O key: toggle camera-view crosshair
+        elif key == glfw.KEY_O:
+            self.renderer.toggle_crosshair()
+
         # X key: clear picks
         elif key == glfw.KEY_X:
             self.picker.clear()
 
-        # Arrow keys in PLAYBACK mode
+        # Arrow/page keys in PLAYBACK mode
         elif self.mode == AppMode.PLAYBACK:
-            if key == glfw.KEY_RIGHT or key == glfw.KEY_UP:
+            if key == glfw.KEY_RIGHT or key == glfw.KEY_PAGE_UP:
                 self.recorder.step_forward(self.camera)
-            elif key == glfw.KEY_LEFT or key == glfw.KEY_DOWN:
+            elif key == glfw.KEY_LEFT or key == glfw.KEY_PAGE_DOWN:
                 self.recorder.step_backward(self.camera)
 
     # continuous movement (per-frame, respects key-repeat)
@@ -152,20 +156,24 @@ class App:
 
         p = self._pressed
 
-        if glfw.KEY_UP    in p: self.camera.move_forward()
-        if glfw.KEY_DOWN  in p: self.camera.move_backward()
+        if glfw.KEY_PAGE_UP   in p: self.camera.move_up()
+        if glfw.KEY_PAGE_DOWN in p: self.camera.move_down()
         if glfw.KEY_LEFT  in p: self.camera.yaw_left()
         if glfw.KEY_RIGHT in p: self.camera.yaw_right()
 
-        # Vertical
+        # Gimbal pitch
+        if glfw.KEY_UP   in p: self.camera.pitch_up()
+        if glfw.KEY_DOWN in p: self.camera.pitch_down()
+
+        # Vertical (alternate keys)
         if glfw.KEY_COMMA  in p: self.camera.move_down()   # '<'
         if glfw.KEY_PERIOD in p: self.camera.move_up()     # '>'
 
-        # Optional strafe: Q/E, pitch: W/S (bonus DOF)
-        if glfw.KEY_Q in p: self.camera.strafe_left()
-        if glfw.KEY_E in p: self.camera.strafe_right()
-        if glfw.KEY_W in p: self.camera.pitch_up()
-        if glfw.KEY_S in p: self.camera.pitch_down()
+        # Optional strafe: A/D (plus Q/E), forward/back: W/S
+        if glfw.KEY_Q in p or glfw.KEY_A in p: self.camera.strafe_left()
+        if glfw.KEY_E in p or glfw.KEY_D in p: self.camera.strafe_right()
+        if glfw.KEY_W in p: self.camera.move_forward()
+        if glfw.KEY_S in p: self.camera.move_backward()
 
     # picking
 

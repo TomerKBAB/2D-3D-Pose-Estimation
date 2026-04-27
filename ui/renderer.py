@@ -49,6 +49,7 @@ class Renderer:
         self.win_w = win_w
         self.win_h = win_h
         self._show_diff = False
+        self._show_crosshair = True
 
         # Off-screen pixel buffers for the diff overlay
         self._buf_true     = None
@@ -76,6 +77,9 @@ class Renderer:
 
     def toggle_diff(self):
         self._show_diff = not self._show_diff
+
+    def toggle_crosshair(self):
+        self._show_crosshair = not self._show_crosshair
 
     # global orbit camera
 
@@ -180,6 +184,10 @@ class Renderer:
         if self._show_diff and picker.computed_camera is not None:
             self._render_diff_overlay(terrain, camera, picker, x, y, w, h)
 
+        # Center reticle overlay in camera viewport
+        if self._show_crosshair:
+            self._render_camera_crosshair(x, y, w, h)
+
     # diff overlay
 
     def _render_diff_overlay(self, terrain, true_cam: Camera,
@@ -246,6 +254,38 @@ class Renderer:
 
         glDeleteTextures([tex])
 
+    def _render_camera_crosshair(self, vp_x: int, vp_y: int, vp_w: int, vp_h: int):
+        """Draw a red plus at the center of the camera viewport."""
+        cx = vp_x + vp_w * 0.5
+        cy = vp_y + vp_h * 0.5
+        half_len = 8.0
+
+        glViewport(0, 0, self.win_w, self.win_h)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        gluOrtho2D(0, self.win_w, 0, self.win_h)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+
+        glDisable(GL_DEPTH_TEST)
+        glDisable(GL_LIGHTING)
+        glColor3f(1.0, 0.1, 0.1)
+        glLineWidth(2.0)
+        glBegin(GL_LINES)
+        glVertex2f(cx - half_len, cy)
+        glVertex2f(cx + half_len, cy)
+        glVertex2f(cx, cy - half_len)
+        glVertex2f(cx, cy + half_len)
+        glEnd()
+        glLineWidth(1.0)
+
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
     # HUD
 
     def render_hud(self, state_info: dict):
@@ -290,7 +330,7 @@ class Renderer:
 
         # keybind reminder
         keys = ("Arrows: move/rotate  |  </> : up/down  |  "
-                "R: record  B: bookmark  Ctrl+R: playback  "
+                "R: record  B: bookmark  O: crosshair  Ctrl+R: playback  "
                 "P: pick mode  C: compute pose  T: diff  ESC: quit")
         self._label(keys, 6, h - 42, (0.6, 0.8, 0.6),
                     font=GLUT_BITMAP_HELVETICA_12)

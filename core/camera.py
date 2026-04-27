@@ -61,8 +61,10 @@ class Camera:
     Call ``apply()`` to load the view matrix into the current GL matrix stack.
     """
 
-    MOVE_SPEED   = 0.15   # units per frame
-    ROTATE_SPEED = 0.025  # radians per frame
+    XY_MOVE_SPEED   = 0.15   # units per frame (W/A/S/D, planar motion)
+    YAW_SPEED       = 0.015  # radians per frame (left/right arrows)
+    PITCH_SPEED     = 0.025  # radians per frame (page up/down)
+    HEIGHT_SPEED    = 0.15   # units per frame (up/down arrows)
 
     def __init__(self,
                  position: np.ndarray = None,
@@ -114,34 +116,48 @@ class Camera:
     # movement
 
     def move_forward(self, amount: float = 1.0):
-        self.position += self.forward * self.MOVE_SPEED * amount
+        # Constrain forward motion to the XZ plane (keep Y unchanged).
+        planar_forward = self.forward.copy()
+        planar_forward[1] = 0.0
+        n = np.linalg.norm(planar_forward)
+        if n < 1e-9:
+            return
+        planar_forward /= n
+        self.position += planar_forward * self.XY_MOVE_SPEED * amount
 
     def move_backward(self, amount: float = 1.0):
-        self.position -= self.forward * self.MOVE_SPEED * amount
+        # Constrain backward motion to the XZ plane (keep Y unchanged).
+        planar_forward = self.forward.copy()
+        planar_forward[1] = 0.0
+        n = np.linalg.norm(planar_forward)
+        if n < 1e-9:
+            return
+        planar_forward /= n
+        self.position -= planar_forward * self.XY_MOVE_SPEED * amount
 
     def strafe_left(self, amount: float = 1.0):
-        self.position -= self.right * self.MOVE_SPEED * amount
+        self.position -= self.right * self.XY_MOVE_SPEED * amount
 
     def strafe_right(self, amount: float = 1.0):
-        self.position += self.right * self.MOVE_SPEED * amount
+        self.position += self.right * self.XY_MOVE_SPEED * amount
 
     def move_up(self, amount: float = 1.0):
-        self.position[1] += self.MOVE_SPEED * amount
+        self.position[1] += self.HEIGHT_SPEED * amount
 
     def move_down(self, amount: float = 1.0):
-        self.position[1] -= self.MOVE_SPEED * amount
+        self.position[1] -= self.HEIGHT_SPEED * amount
 
     def yaw_left(self, amount: float = 1.0):
-        self._apply_yaw( self.ROTATE_SPEED * amount)
+        self._apply_yaw( self.YAW_SPEED * amount)
 
     def yaw_right(self, amount: float = 1.0):
-        self._apply_yaw(-self.ROTATE_SPEED * amount)
+        self._apply_yaw(-self.YAW_SPEED * amount)
 
     def pitch_up(self, amount: float = 1.0):
-        self._apply_pitch( self.ROTATE_SPEED * amount)
+        self._apply_pitch( self.PITCH_SPEED * amount)
 
     def pitch_down(self, amount: float = 1.0):
-        self._apply_pitch(-self.ROTATE_SPEED * amount)
+        self._apply_pitch(-self.PITCH_SPEED * amount)
 
     # pose snapshot / restore
 
@@ -198,7 +214,7 @@ class Camera:
 
     def get_rotation_vector(self) -> np.ndarray:
         """Return OpenCV-compatible rvec (Rodrigues) from orientation quaternion."""
-        import cv2
+        import cv2  # pyright: ignore[reportMissingImports]
         R3 = self.rotation_matrix[:3, :3]
         # Camera→World rotation; OpenCV wants World→Camera
         R_cv = R3.T
@@ -213,7 +229,7 @@ class Camera:
 
     def set_from_rvec_tvec(self, rvec: np.ndarray, tvec: np.ndarray):
         """Load pose from OpenCV solvePnP output (rvec, tvec)."""
-        import cv2
+        import cv2  # pyright: ignore[reportMissingImports]
         R_cv, _ = cv2.Rodrigues(rvec)
         # OpenCV: World→Camera.  OpenGL: Camera→World = R_cv.T
         R_gl = R_cv.T
