@@ -20,7 +20,7 @@ When ≥4 correspondences exist, call ``compute_pose()``:
 
 import ctypes
 import numpy as np
-import cv2
+import cv2 # type: ignore
 from OpenGL.GL import *
 from OpenGL.GLU import *
 

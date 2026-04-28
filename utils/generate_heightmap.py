@@ -93,7 +93,7 @@ def main():
 
     # Optionally also save a PNG preview
     try:
-        import cv2
+        import cv2 # type: ignore
         png_path = out_path.replace(".raw", ".png")
         cv2.imwrite(png_path, hmap)
         print(f"Preview PNG:       {png_path}")

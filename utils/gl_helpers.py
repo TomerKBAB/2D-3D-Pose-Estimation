@@ -111,7 +111,7 @@ def draw_text_2d(x: int, y: int, text: str,
     Requires an active orthographic projection covering pixel coordinates.
     """
     if font is None:
-        font = GLUT_BITMAP_HELVETICA_12
+        font = GLUT_BITMAP_HELVETICA_12 # type: ignore
     _ensure_glut()
     glDisable(GL_LIGHTING)
     glColor3f(*color)
