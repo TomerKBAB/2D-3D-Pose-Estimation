@@ -283,12 +283,16 @@ class App:
         obj_pts = []
         img_pts = []
         vp_x, vp_y, vp_w, vp_h = self.renderer.camera_viewport
-        # Build the same perspective matrix that OpenGL uses
-        f = (vp_h / 2.0) / np.tan(np.radians(self.picker.fov_deg / 2.0))
+        
+        # OpenGL uses normalized focal length (1 / tan(fov/2))
+        f_gl = 1.0 / np.tan(np.radians(self.picker.fov_deg / 2.0))
+        # OpenCV uses focal length in pixels
+        f_px = (vp_h / 2.0) * f_gl
+        
         aspect = vp_w / max(vp_h, 1)
         proj = np.array([
-            [f / aspect, 0, 0, 0],
-            [0, f, 0, 0],
+            [f_gl / aspect, 0, 0, 0],
+            [0, f_gl, 0, 0],
             [0, 0, -(1000.0 + 0.05) / (1000.0 - 0.05), -(2 * 1000.0 * 0.05) / (1000.0 - 0.05)],
             [0, 0, -1, 0]
         ], dtype=np.float64)
@@ -298,19 +302,27 @@ class App:
             cam_h = view @ Xh
             clip = proj @ cam_h
             ndc = clip[:3] / clip[3]
-            u = (ndc[0] + 1) * 0.5 * vp_w + vp_x
-            v = (ndc[1] + 1) * 0.5 * vp_h + vp_y
-            img_x = u
-            img_y = vp_h - (v - vp_y)  # flip Y for OpenCV
-            obj_pts.append(pt)
-            img_pts.append([img_x, img_y])
+            
+            # Convert NDC to camera viewport local coordinates
+            img_x = (ndc[0] + 1.0) * 0.5 * vp_w
+            v_viewport = (ndc[1] + 1.0) * 0.5 * vp_h
+            img_y = vp_h - v_viewport  # flip Y for OpenCV
+            
+            # Optional: strict culling to only use truly visible points
+            if 0 <= img_x <= vp_w and 0 <= img_y <= vp_h:
+                obj_pts.append(pt)
+                img_pts.append([img_x, img_y])
+
+        if len(obj_pts) < 4:
+            print(f"[App] Not enough strictly visible trackers for PnP (found {len(obj_pts)}, need ≥4).")
+            return
 
         obj_np = np.asarray(obj_pts, dtype=np.float64).reshape(-1, 1, 3)
         img_np = np.asarray(img_pts, dtype=np.float64).reshape(-1, 1, 2)
 
         # ---------- 3️⃣  Solve PnP ----------
-        K = np.array([[f, 0, vp_w / 2.0],
-                      [0, f, vp_h / 2.0],
+        K = np.array([[f_px, 0, vp_w / 2.0],
+                      [0, f_px, vp_h / 2.0],
                       [0, 0, 1.0]], dtype=np.float64)
         dist = np.zeros((4, 1), dtype=np.float64)
         success, rvec, tvec, _ = cv2.solvePnPRansac(
