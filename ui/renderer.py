@@ -1,11 +1,9 @@
-"""
-Manages the dual split-screen layout.
+# ui/renderer.py – updated with Trackers mode visualisation
+"""Manages the dual split-screen layout.
 
   ┌─────────────────┬─────────────────┐
-  │                 │                 │
   │   Global View   │   Camera View   │
-  │  (fixed orbit)  │  (first person) │
-  │                 │                 │
+  │  (fixed orbit) │  (first person) │
   └─────────────────┴─────────────────┘
 
 Each frame:
@@ -28,15 +26,14 @@ from utils.gl_helpers import (
     draw_sky_gradient,
     draw_text_2d, draw_viewport_border,
     draw_hud_background,
+    draw_tracker_sphere,  # NEW helper
     GLUT_BITMAP_HELVETICA_18,
     GLUT_BITMAP_HELVETICA_12,
 )
 
 
 class Renderer:
-    """
-    Owns the GL rendering for both viewports plus the 2D HUD.
-    """
+    """Owns the GL rendering for both viewports plus the 2D HUD."""
 
     # Fixed global-view orbit parameters
     ORBIT_DISTANCE = 30.0
@@ -57,6 +54,8 @@ class Renderer:
 
         # Precalculate orbit camera position
         self._global_camera = self._make_orbit_camera()
+        # placeholder for back‑reference to App (set by App after construction)
+        self._app_ref = None
 
     def on_resize(self, w: int, h: int):
         self.win_w = w
@@ -64,7 +63,6 @@ class Renderer:
         self._global_camera = self._make_orbit_camera()
 
     # viewport dimensions
-
     @property
     def global_viewport(self) -> tuple[int, int, int, int]:
         """(x, y, w, h) in GL convention (y from bottom)."""
@@ -82,7 +80,6 @@ class Renderer:
         self._show_crosshair = not self._show_crosshair
 
     # global orbit camera
-
     def _make_orbit_camera(self) -> Camera:
         import math
         az  = math.radians(self.ORBIT_AZIMUTH)
@@ -95,7 +92,6 @@ class Renderer:
         # Make it look at origin
         forward = -np.array([x, y, z])
         forward /= np.linalg.norm(forward)
-        # simple: use gluLookAt via a wrapper cam
         cam._look_at = np.zeros(3)
         cam._use_look_at = True
         return cam
@@ -106,13 +102,12 @@ class Renderer:
             glLoadIdentity()
             pos = cam.position
             gluLookAt(pos[0], pos[1], pos[2],
-                      cam._look_at[0], cam._look_at[1], cam._look_at[2],
-                      0, 1, 0)
+                       cam._look_at[0], cam._look_at[1], cam._look_at[2],
+                       0, 1, 0)
         else:
             cam.apply()
 
     # main render entry points
-
     def render_global(self, terrain, camera: Camera,
                       recorder, picker, state_info: dict):
         """Render the Global View (left viewport)."""
@@ -136,22 +131,42 @@ class Renderer:
         # Terrain
         terrain.draw()
 
+        # Draw tracker spheres (unique colours) – NEW
+        if self._app_ref is not None:
+            for i, pt in enumerate(self._app_ref.tracker_points_world):
+                hue = i / max(1, len(self._app_ref.tracker_points_world))
+                r = abs(np.sin(2 * np.pi * hue))
+                g = abs(np.cos(2 * np.pi * hue))
+                b = 0.2
+                draw_tracker_sphere(pt, radius=0.12, color=(r, g, b))
+
         disable_lighting()
 
         # Scene decorations
         draw_world_axes(3.0)
         draw_ground_grid(size=20.0, y=terrain.bbox()[0][1] - 0.1)
 
-        # Recorded path
+        # Recorded path (green)
         recorder.draw_path()
 
-        # Pick trackers
+        # Computed tracker path (orange) – NEW
+        if hasattr(self._app_ref, "tracker_poses") and self._app_ref.tracker_poses:
+            pos_arr = np.array([p["position"] for p in self._app_ref.tracker_poses], dtype=np.float32)
+            glColor3f(0.9, 0.45, 0.1)  # orange
+            glLineWidth(2.0)
+            glBegin(GL_LINE_STRIP)
+            for v in pos_arr:
+                glVertex3fv(v)
+            glEnd()
+            glLineWidth(1.0)
+
+        # Pick trackers (existing visualisation)
         picker.draw_trackers(terrain.bbox()[0][1])
 
         # True camera glyph (green)
         picker.draw_camera_glyph(camera, (0.1, 1.0, 0.1), "TRUE")
 
-        # Computed camera glyph (red/orange)
+        # Computed camera glyph (red/orange) – unchanged
         if picker.computed_camera is not None:
             picker.draw_camera_glyph(picker.computed_camera,
                                      (1.0, 0.4, 0.1), "COMPUTED")
@@ -176,6 +191,15 @@ class Renderer:
         terrain.draw()
         disable_lighting()
 
+        # Draw tracker spheres in Camera View as well (same colours)
+        if self._app_ref is not None:
+            for i, pt in enumerate(self._app_ref.tracker_points_world):
+                hue = i / max(1, len(self._app_ref.tracker_points_world))
+                r = abs(np.sin(2 * np.pi * hue))
+                g = abs(np.cos(2 * np.pi * hue))
+                b = 0.2
+                draw_tracker_sphere(pt, radius=0.12, color=(r, g, b))
+
         picker.draw_trackers(terrain.bbox()[0][1])
 
         glDisable(GL_SCISSOR_TEST)
@@ -188,13 +212,11 @@ class Renderer:
         if self._show_crosshair:
             self._render_camera_crosshair(x, y, w, h)
 
-    # diff overlay
-
+    # diff overlay (unchanged) -------------------------------------------------
     def _render_diff_overlay(self, terrain, true_cam: Camera,
                               picker, vp_x, vp_y, vp_w, vp_h):
-        """
-        Render both true and computed camera views into pixel buffers,
-        then show their absolute difference as a semi-transparent overlay.
+        """Render both true and computed camera views into pixel buffers,
+        then show their absolute difference as a semi‑transparent overlay.
         """
         def _grab_view(cam: Camera) -> np.ndarray:
             glViewport(vp_x, vp_y, vp_w, vp_h)
@@ -213,11 +235,9 @@ class Renderer:
         buf_computed = _grab_view(picker.computed_camera)
 
         diff = np.abs(buf_true.astype(np.int16) -
-                      buf_computed.astype(np.int16)).astype(np.uint8)
-        # Amplify
+                       buf_computed.astype(np.int16)).astype(np.uint8)
         diff = np.clip(diff * 3, 0, 255).astype(np.uint8)
 
-        # Draw diff as texture overlay
         tex = glGenTextures(1)
         glBindTexture(GL_TEXTURE_2D, tex)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB, vp_w, vp_h, 0,
@@ -255,7 +275,7 @@ class Renderer:
         glDeleteTextures([tex])
 
     def _render_camera_crosshair(self, vp_x: int, vp_y: int, vp_w: int, vp_h: int):
-        """Draw a red plus at the center of the camera viewport."""
+        """Draw a red plus at the centre of the camera viewport."""
         cx = vp_x + vp_w * 0.5
         cy = vp_y + vp_h * 0.5
         half_len = 8.0
@@ -286,8 +306,7 @@ class Renderer:
         glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
 
-    # HUD
-
+    # HUD --------------------------------------------------------------------
     def render_hud(self, state_info: dict):
         """Render 2D text overlays over the full window."""
         w, h = self.win_w, self.win_h
@@ -329,9 +348,9 @@ class Renderer:
                     font=GLUT_BITMAP_HELVETICA_12)
 
         # keybind reminder
-        keys = ("Arrows: move/rotate  |  </> : up/down  |  "
+        keys = ("Arrows: move/rotate  |  < /> : up/down  |  "
                 "R: record  B: bookmark  O: crosshair  Ctrl+R: playback  "
-                "P: pick mode  C: compute pose  T: diff  ESC: quit")
+                "P: pick mode  C: compute pose  T: diff  G: trackers  ESC: quit")
         self._label(keys, 6, h - 42, (0.6, 0.8, 0.6),
                     font=GLUT_BITMAP_HELVETICA_12)
 

@@ -1,5 +1,5 @@
-"""
-Convenience wrappers around OpenGL setup calls:
+# utils/gl_helpers.py – extended with tracker sphere helper
+"""Convenience wrappers around OpenGL setup calls:
   • OpenGL lighting configuration.
   • Projection matrix helpers.
   • Axis / grid rendering for the Global View.
@@ -11,7 +11,6 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 from OpenGL.GLUT import *
 import numpy as np
-
 
 # lighting
 
@@ -34,7 +33,6 @@ def setup_lighting():
 def disable_lighting():
     glDisable(GL_LIGHTING)
 
-
 # projection
 
 def set_perspective(fov_deg: float, width: int, height: int,
@@ -53,7 +51,6 @@ def set_ortho_2d(width: int, height: int):
     gluOrtho2D(0, width, 0, height)
     glMatrixMode(GL_MODELVIEW)
     glLoadIdentity()
-
 
 # scene decorations
 
@@ -88,7 +85,6 @@ def draw_ground_grid(size: float = 20.0, step: float = 1.0, y: float = -0.05):
     glEnd()
     glLineWidth(1.0)
 
-
 # text rendering
 
 _glut_initialised = False
@@ -106,8 +102,7 @@ def _ensure_glut():
 def draw_text_2d(x: int, y: int, text: str,
                  color=(1.0, 1.0, 1.0),
                  font=None):
-    """
-    Render ``text`` at screen position (x, y) using GLUT bitmap fonts.
+    """Render `text` at screen position (x, y) using GLUT bitmap fonts.
     Requires an active orthographic projection covering pixel coordinates.
     """
     if font is None:
@@ -124,7 +119,7 @@ def draw_text_2d(x: int, y: int, text: str,
 
 
 def draw_viewport_border(x: int, y: int, w: int, h: int,
-                         color=(0.6, 0.6, 0.6)):
+                           color=(0.6, 0.6, 0.6)):
     """Draw a rectangle outline around a viewport in screen space."""
     glDisable(GL_LIGHTING)
     glColor3f(*color)
@@ -136,7 +131,6 @@ def draw_viewport_border(x: int, y: int, w: int, h: int,
     glVertex2i(x,     y + h)
     glEnd()
     glLineWidth(1.0)
-
 
 # sky / background
 
@@ -174,7 +168,6 @@ def draw_sky_gradient(width: int, height: int):
     glPopMatrix()
     glMatrixMode(GL_MODELVIEW)
 
-
 # HUD helpers
 
 def draw_hud_background(x: int, y: int, w: int, h: int,
@@ -190,3 +183,22 @@ def draw_hud_background(x: int, y: int, w: int, h: int,
     glVertex2i(x,     y + h)
     glEnd()
     glDisable(GL_BLEND)
+
+
+# -----------------------------------------------------------------
+# Tracker sphere helper – renders a small coloured sphere at a world position
+# -----------------------------------------------------------------
+def draw_tracker_sphere(position: np.ndarray,
+                       radius: float = 0.15,
+                       slices: int = 12,
+                       stacks: int = 12,
+                       color: tuple = (1.0, 0.0, 0.0)):
+    """Render a solid sphere at ``position`` with the given colour.
+    ``position`` is a (3,) numpy array in world space.
+    """
+    _ensure_glut()
+    glPushMatrix()
+    glTranslatef(position[0], position[1], position[2])
+    glColor3f(*color)
+    glutSolidSphere(radius, slices, stacks)
+    glPopMatrix()
