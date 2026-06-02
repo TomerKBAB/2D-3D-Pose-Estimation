@@ -1,21 +1,19 @@
 """
 3D Interactive Graphics & Pose Estimation
 ==========================================
-Main entry point. Initialises GLFW, creates the dual-viewport window,
-and runs the main event/render loop.
+Main entry point. Initialises GLFW (OpenGL 2.1 compatibility context),
+creates the dual-viewport window, and runs the main event/render loop.
 
-Controls
---------
-Arrow keys      : translate / rotate camera
-< / >           : move camera vertically (down / up)
-R               : toggle Record Mode
-B               : (in Record Mode) bookmark current pose
-Ctrl+R          : enter Playback Mode
-Arrow keys      : (in Playback Mode) step through recorded poses
-P               : toggle Picking Mode; left-click terrain in Camera View
-C               : (≥4 picks) compute PnP pose estimate
-T               : toggle Camera-View diff overlay (true vs computed)
-ESC             : quit
+Optional CLI: ``python main.py <heightmap>`` sets HEIGHTMAP_PATH for Terrain.
+
+Controls (summary; see README.md for full mode tables)
+------------------------------------------------------
+Navigate: W/S forward-back, A/D or Q/E strafe, arrows yaw/pitch,
+          Page Up/Down or ,/. vertical, R record, B bookmark, Ctrl+R playback
+Playback: Left/Right or Page Up/Down step poses; Ctrl+R exit
+Pick:     P toggle; left-click in Camera View; C compute pose (≥4 picks);
+          X clear, T diff overlay, O crosshair
+ESC       : quit
 """
 
 import sys
@@ -29,7 +27,7 @@ def main():
     if not glfw.init():
         sys.exit("GLFW initialisation failed")
 
-    # Request OpenGL 2.1 compatibility profile (GL_SELECT is legacy)
+    # OpenGL 2.1 compatibility: fixed-function pipeline + GLUT bitmap text
     glfw.window_hint(glfw.CONTEXT_VERSION_MAJOR, 2)
     glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 1)
 

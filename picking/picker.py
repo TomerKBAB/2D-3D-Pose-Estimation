@@ -13,8 +13,8 @@ Color-picking workflow
 Pose estimation
 ---------------
 When ≥4 correspondences exist, call ``compute_pose()``:
-  • Builds the camera intrinsics matrix from the viewport dimensions + FOV.
-  • Calls ``cv2.solvePnP`` (ITERATIVE method).
+  • Builds the camera intrinsics matrix K from viewport dimensions + FOV.
+  • Calls ``cv2.solvePnPRansac``; falls back to ``cv2.solvePnP`` (ITERATIVE).
   • Returns (rvec, tvec) and constructs an estimated Camera object.
 """
 

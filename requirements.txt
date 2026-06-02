@@ -1,0 +1,5 @@
+glfw>=2.6.0
+PyOpenGL>=3.1.6
+PyOpenGL_accelerate>=3.1.6
+opencv-python>=4.8.0
+numpy>=1.24.0

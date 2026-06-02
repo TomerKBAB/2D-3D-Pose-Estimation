@@ -7,9 +7,11 @@ Top-level application controller.
 
 Application Modes
 -----------------
-  NAVIGATE  – default; left/right arrows + page keys move the camera.
-  PLAYBACK  – arrow keys + page keys step through recorded poses.
-  PICK      – left-click terrain in Camera View to add correspondences.
+  NAVIGATE  – default; WASD/arrows/page keys move the camera; R/B record poses.
+  PLAYBACK  – Ctrl+R; Left/Right or Page Up/Down step recorded poses.
+  PICK      – P; left-click terrain in Camera View; C runs solvePnPRansac.
+
+Movement keys are disabled in PLAYBACK and PICK.
 """
 
 import os
