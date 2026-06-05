@@ -19,9 +19,38 @@ Implementation details: [docs/](docs/).
 
 ## Quick start
 
-```bash
+**Windows (first time)** — create and activate the project virtual environment:
+
+```powershell
+& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+```
+
+If `python` opens the Microsoft Store, disable the **python.exe** / **python3.exe**
+app execution aliases (Settings → Apps → Advanced app settings → App execution aliases),
+or always activate `.venv` first (see below).
+
+**Run** (after setup):
+
+```powershell
+# Option A — no activation needed (works even if PowerShell blocks scripts)
+.\.venv\Scripts\python.exe main.py
+
+# Option B — PowerShell activate (if scripts are allowed)
+.\.venv\Scripts\Activate.ps1
 python main.py
+
+# Option C — Command Prompt
+.\.venv\Scripts\activate.bat
+python main.py
+```
+
+If `Activate.ps1` is blocked, either use **Option A**, switch the terminal to
+**Command Prompt**, or allow scripts for your user account once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
 With a bundled heightmap:
@@ -46,8 +75,10 @@ pip install -r requirements.txt
 
 ### Platform notes
 
-**Windows** — Python packages from `pip` are usually enough. Use a GPU driver
-that supports OpenGL 2.1. Bitmap HUD text uses GLUT via PyOpenGL.
+**Windows** — use the project `.venv` so `python` and `pip` resolve correctly.
+Python packages from `pip` are usually enough. Use a GPU driver that supports
+OpenGL 2.1. Bitmap HUD text uses GLUT via PyOpenGL. In Cursor/VS Code, opening
+a terminal auto-activates `.venv` when `.vscode/settings.json` is present.
 
 **Linux** — you may also need system OpenGL / GLUT libraries:
 
@@ -68,7 +99,7 @@ The app is always in one **interaction mode**. Recording is a separate
 | **NAVIGATE** | Default; exit PICK with **P** | — | Fly, record (**R** / **B**), enter pick (**P**) | Enabled |
 | **RECORDING** | **R** (from navigate) | **R** again | **B** bookmarks current pose | Enabled (same as navigate) |
 | **PLAYBACK** | **Ctrl+R** (needs saved poses) | **Ctrl+R** | **←/→** or **Page Up/Page Down** step poses | Disabled |
-| **PICK** | **P** | **P** | Left-click terrain in **Camera View**; **C**, **X**, **T**, **O** | Disabled |
+| **PICK** | **P** | **P** | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled |
 
 In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
 do not run.
@@ -108,7 +139,8 @@ Keys work as listed unless your mode disables movement (see table above).
 | Key | Action |
 |-----|--------|
 | **P** | Exit pick mode → NAVIGATE |
-| **Left-click** | Add pick on terrain in **Camera View** (right half) |
+| **Left-click Camera View** | Set 2D image point (yellow marker) |
+| **Left-click Global View** | Set matching 3D terrain point (completes pair) |
 | **C** | Compute pose from picks (needs ≥4) |
 | **X** | Clear all picks |
 | **T** | Toggle true vs estimated view diff overlay |
@@ -134,7 +166,7 @@ The Global View shows a green path line and yellow markers for bookmarks.
 
 1. Fly to a clear view of the terrain.
 2. Press **P** — current camera is stored as the **true camera** for comparison.
-3. Left-click the terrain in the **Camera View** (≥4 picks recommended).
+3. For each correspondence: left-click a feature in **Camera View** (2D), then left-click the matching point on terrain in **Global View** (3D). Repeat ≥4 times.
 4. Press **C** to run pose estimation.
 5. In the Global View, compare green (true) and orange (estimated) camera glyphs.
 6. Press **T** in pick mode (or after computing) for a pixel diff overlay in Camera View.

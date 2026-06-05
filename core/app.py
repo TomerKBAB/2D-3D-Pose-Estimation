@@ -9,7 +9,7 @@ Application Modes
 -----------------
   NAVIGATE  – default; WASD/arrows/page keys move the camera; R/B record poses.
   PLAYBACK  – Ctrl+R; Left/Right or Page Up/Down step recorded poses.
-  PICK      – P; left-click terrain in Camera View; C runs solvePnPRansac.
+  PICK      – P; manual 2D (Camera View) then 3D (Global View); C runs solvePnP.
 
 Movement keys are disabled in PLAYBACK and PICK.
 """
@@ -124,7 +124,8 @@ class App:
                 # Save the current camera as the 'true' camera for comparison
                 self.picker.true_camera = Camera()
                 self.picker.true_camera.set_pose(self.camera.get_pose())
-                print("[App] Pick mode ON — click terrain in Camera View.")
+                print("[App] Pick mode ON — click Camera View (2D), "
+                      "then Global View (3D).")
 
         # C key: compute pose
         elif key == glfw.KEY_C:
@@ -188,14 +189,22 @@ class App:
         gl_mx = mx
         gl_my = self.win_h - 1 - my
 
-        vx, vy, vw, vh = self.renderer.camera_viewport
-        self.picker.pick(
-            mouse_x=gl_mx, mouse_y=gl_my,
-            viewport_x=vx, viewport_y=vy,
-            viewport_w=vw, viewport_h=vh,
-            terrain=self.terrain,
-            camera=self.camera,
-        )
+        cvx, cvy, cvw, cvh = self.renderer.camera_viewport
+        local_x = gl_mx - cvx
+        local_y = gl_my - cvy
+        if 0 <= local_x < cvw and 0 <= local_y < cvh:
+            self.picker.pick_2d(local_x, local_y, cvh)
+            return
+
+        gvx, gvy, gvw, gvh = self.renderer.global_viewport
+        if (gvx <= gl_mx < gvx + gvw and gvy <= gl_my < gvy + gvh):
+            self.picker.pick_3d(
+                mouse_x=gl_mx, mouse_y=gl_my,
+                viewport_x=gvx, viewport_y=gvy,
+                viewport_w=gvw, viewport_h=gvh,
+                apply_view=self.renderer.apply_global_camera,
+                terrain=self.terrain,
+            )
 
     # update
 
@@ -210,6 +219,7 @@ class App:
         state = {
             "mode":         self.mode,
             "picks":        len(self.picker.picks),
+            "pending_2d":   self.picker.pending_pt2d is not None,
             "record_state": self.recorder.state.name,
             "cam_pos":      self.camera.position,
         }

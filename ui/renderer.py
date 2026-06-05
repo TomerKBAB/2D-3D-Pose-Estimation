@@ -100,6 +100,10 @@ class Renderer:
         cam._use_look_at = True
         return cam
 
+    def apply_global_camera(self):
+        """Load the fixed orbit camera into GL_MODELVIEW."""
+        self._apply_global_camera()
+
     def _apply_global_camera(self):
         cam = self._global_camera
         if getattr(cam, '_use_look_at', False):
@@ -184,7 +188,8 @@ class Renderer:
         if self._show_diff and picker.computed_camera is not None:
             self._render_diff_overlay(terrain, camera, picker, x, y, w, h)
 
-        # Center reticle overlay in camera viewport
+        # 2D pick markers and center reticle overlay
+        picker.draw_2d_markers(self.win_w, self.win_h, x, y, w, h)
         if self._show_crosshair:
             self._render_camera_crosshair(x, y, w, h)
 
@@ -311,10 +316,11 @@ class Renderer:
         glLineWidth(1.0)
 
         # status bar
-        mode  = state_info.get("mode",   "NAVIGATE")
-        picks = state_info.get("picks",  0)
-        rec   = state_info.get("record_state", "IDLE")
-        pos   = state_info.get("cam_pos", np.zeros(3))
+        mode       = state_info.get("mode",   "NAVIGATE")
+        picks      = state_info.get("picks",  0)
+        pending_2d = state_info.get("pending_2d", False)
+        rec        = state_info.get("record_state", "IDLE")
+        pos        = state_info.get("cam_pos", np.zeros(3))
 
         draw_hud_background(0, 0, w, 22, 0.55)
 
@@ -322,6 +328,8 @@ class Renderer:
                   f"Recorder: {rec}  |  "
                   f"Picks: {picks}/4+  |  "
                   f"Pos: ({pos[0]:.2f}, {pos[1]:.2f}, {pos[2]:.2f})")
+        if pending_2d:
+            status += "  |  Pending: click Global View for 3D"
         if self._show_diff:
             status += "  |  [DIFF ON]"
 
@@ -331,7 +339,7 @@ class Renderer:
         # keybind reminder
         keys = ("Arrows: move/rotate  |  </> : up/down  |  "
                 "R: record  B: bookmark  O: crosshair  Ctrl+R: playback  "
-                "P: pick mode  C: compute pose  T: diff  ESC: quit")
+                "P: manual pick (2D then 3D)  C: compute pose  T: diff  ESC: quit")
         self._label(keys, 6, h - 42, (0.6, 0.8, 0.6),
                     font=GLUT_BITMAP_HELVETICA_12)
 

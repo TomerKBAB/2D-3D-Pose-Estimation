@@ -1,14 +1,13 @@
 """
-Implements 3D point picking using a *color-picking* (off-screen framebuffer)
-technique and OpenCV solvePnP for pose estimation.
+Manual 2D–3D correspondence picking and OpenCV solvePnP pose estimation.
 
-Color-picking workflow
-----------------------
-1. Render the terrain into a hidden FBO where each triangle face is painted
-   with a unique RGB color encoding its index.
-2. Read the pixel under the mouse cursor.
-3. Decode the face index → centroid 3D world position.
-4. Store (2D screen point, 3D world point) correspondence.
+Manual picking workflow
+-----------------------
+1. Click Camera View → store a 2D image point (OpenCV coords).
+2. Click Global View on terrain → FBO color-pick resolves the 3D world point.
+3. Repeat until ≥4 pairs, then call ``compute_pose()``.
+
+FBO color-picking is used only for the Global View 3D click (orbit camera).
 
 Pose estimation
 ---------------
@@ -18,7 +17,8 @@ When ≥4 correspondences exist, call ``compute_pose()``:
   • Returns (rvec, tvec) and constructs an estimated Camera object.
 """
 
-import ctypes
+from collections.abc import Callable
+
 import numpy as np
 import cv2 # type: ignore
 from OpenGL.GL import *
@@ -28,12 +28,13 @@ from core.camera import Camera
 
 
 class Picker:
-    """Manages 3D picking correspondences and PnP pose estimation."""
+    """Manages manual 2D–3D correspondences and PnP pose estimation."""
 
     def __init__(self, fov_deg: float = 60.0):
         self.fov_deg  = fov_deg
         self.picks: list[dict] = []   # each: {pt2d, pt3d}
         self.trackers: list[np.ndarray] = []   # 3D positions for red pillars
+        self.pending_pt2d: np.ndarray | None = None
 
         # Pose estimation results
         self.true_camera: Camera | None    = None
@@ -91,32 +92,19 @@ class Picker:
 
     # picking
 
-    def pick(self, mouse_x: int, mouse_y: int,
-             viewport_x: int, viewport_y: int,
-             viewport_w: int, viewport_h: int,
-             terrain, camera: Camera) -> bool:
-        """
-        Attempt to pick a 3D terrain point under the mouse cursor.
-        Returns True if a point was successfully picked.
-
-        Parameters
-        ----------
-        mouse_x, mouse_y : cursor position in full-window coords
-        viewport_x, viewport_y : camera-view origin (bottom-left in GL)
-        viewport_w, viewport_h : camera-view size
-        terrain : Terrain object
-        camera  : active Camera
-        """
-        # Translate mouse to camera-viewport-local coords
+    def _pick_face_at_pixel(self, mouse_x: int, mouse_y: int,
+                            viewport_x: int, viewport_y: int,
+                            viewport_w: int, viewport_h: int,
+                            apply_view: Callable[[], None],
+                            terrain) -> int | None:
+        """Return terrain face index under cursor, or None if no hit."""
         local_x = mouse_x - viewport_x
         local_y = mouse_y - viewport_y
         if not (0 <= local_x < viewport_w and 0 <= local_y < viewport_h):
-            print("[Picker] Click was outside camera viewport.")
-            return False
+            return None
 
         self._ensure_fbo(viewport_w, viewport_h)
 
-        # render terrain with face-index colors
         glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
         glViewport(0, 0, viewport_w, viewport_h)
         glClearColor(1.0, 1.0, 1.0, 1.0)
@@ -124,7 +112,6 @@ class Picker:
         glDisable(GL_LIGHTING)
         glDisable(GL_TEXTURE_2D)
 
-        # projection
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
         glLoadIdentity()
@@ -133,7 +120,7 @@ class Picker:
 
         glMatrixMode(GL_MODELVIEW)
         glPushMatrix()
-        camera.apply()
+        apply_view()
 
         terrain.draw_for_picking()
 
@@ -142,10 +129,7 @@ class Picker:
         glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
 
-        # read pixel
-        # local_y is already in viewport local GL coords (0 = bottom)
-        gl_y = local_y
-        pixel = glReadPixels(local_x, gl_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE)
+        pixel = glReadPixels(local_x, local_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE)
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
 
         if isinstance(pixel, (bytes, bytearray)):
@@ -156,18 +140,45 @@ class Picker:
             except (TypeError, IndexError):
                 r, g, b, a = pixel
         if r == 255 and g == 255 and b == 255:
-            print("[Picker] No terrain under cursor.")
-            return False
+            return None
 
         face_idx = int(r) | (int(g) << 8) | (int(b) << 16)
         if face_idx >= len(terrain.indices):
             print(f"[Picker] Face index {face_idx} out of range.")
+            return None
+
+        return face_idx
+
+    def pick_2d(self, local_x: int, local_y: int, viewport_h: int) -> bool:
+        """Store a pending 2D point from Camera View (OpenCV image coords)."""
+        cv_y = float(viewport_h - 1 - local_y)
+        self.pending_pt2d = np.array([float(local_x), cv_y], dtype=np.float64)
+        print(f"[Picker] 2D point set ({self.pending_pt2d[0]:.0f}, "
+              f"{self.pending_pt2d[1]:.0f}) — click terrain in Global View.")
+        return True
+
+    def pick_3d(self, mouse_x: int, mouse_y: int,
+                viewport_x: int, viewport_y: int,
+                viewport_w: int, viewport_h: int,
+                apply_view: Callable[[], None],
+                terrain) -> bool:
+        """Complete a correspondence using pending 2D + Global View 3D click."""
+        if self.pending_pt2d is None:
+            print("[Picker] Pick a 2D point in Camera View first.")
+            return False
+
+        face_idx = self._pick_face_at_pixel(
+            mouse_x, mouse_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, terrain,
+        )
+        if face_idx is None:
+            print("[Picker] No terrain under cursor in Global View.")
             return False
 
         pt3d = terrain.get_face_center(face_idx)
-        # OpenCV solvePnP expects origin at top-left, Y down
-        cv_y = float(viewport_h - 1 - local_y)
-        pt2d = np.array([float(local_x), cv_y], dtype=np.float64)
+        pt2d = self.pending_pt2d.copy()
+        self.pending_pt2d = None
 
         self.picks.append({"pt2d": pt2d, "pt3d": pt3d.copy()})
         self.trackers.append(pt3d.copy())
@@ -179,6 +190,7 @@ class Picker:
     def clear(self):
         self.picks.clear()
         self.trackers.clear()
+        self.pending_pt2d = None
         self.rvec = None
         self.tvec = None
         self.computed_camera = None
@@ -274,6 +286,51 @@ class Picker:
             glVertex3fv(pt.astype(np.float32))
             glEnd()
             glPointSize(1.0)
+
+    def draw_2d_markers(self, win_w: int, win_h: int,
+                        vp_x: int, vp_y: int, vp_w: int, vp_h: int):
+        """Draw crosses at 2D pick locations in Camera View."""
+        markers: list[tuple[np.ndarray, tuple[float, float, float]]] = []
+        for p in self.picks:
+            markers.append((p["pt2d"], (0.2, 1.0, 0.2)))
+        if self.pending_pt2d is not None:
+            markers.append((self.pending_pt2d, (1.0, 0.9, 0.1)))
+
+        if not markers:
+            return
+
+        glViewport(0, 0, win_w, win_h)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        gluOrtho2D(0, win_w, 0, win_h)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+
+        glDisable(GL_DEPTH_TEST)
+        glDisable(GL_LIGHTING)
+        glLineWidth(2.0)
+        half_len = 8.0
+
+        for pt2d, color in markers:
+            local_x = pt2d[0]
+            local_gl_y = vp_h - 1 - pt2d[1]
+            cx = vp_x + local_x
+            cy = vp_y + local_gl_y
+            glColor3f(*color)
+            glBegin(GL_LINES)
+            glVertex2f(cx - half_len, cy)
+            glVertex2f(cx + half_len, cy)
+            glVertex2f(cx, cy - half_len)
+            glVertex2f(cx, cy + half_len)
+            glEnd()
+
+        glLineWidth(1.0)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
 
     # camera glyph helpers
 
