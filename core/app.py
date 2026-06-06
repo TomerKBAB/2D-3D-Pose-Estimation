@@ -117,6 +117,7 @@ class App:
         # P key: toggle pick mode
         elif key == glfw.KEY_P:
             if self.mode == AppMode.PICK:
+                self.picker.clear()
                 self.mode = AppMode.NAVIGATE
                 print("[App] Pick mode OFF")
             else:

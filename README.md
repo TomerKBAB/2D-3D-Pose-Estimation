@@ -82,12 +82,12 @@ The app is always in one **interaction mode**. Recording is a separate
 **recorder state** that can be active while you navigate.
 
 
-| Mode / state  | Enter                          | Exit        | What you can do                                                                         | Movement keys              |
-| ------------- | ------------------------------ | ----------- | --------------------------------------------------------------------------------------- | -------------------------- |
-| **NAVIGATE**  | Default; exit PICK with **P**  | —           | Fly, record (**R** / **B**), enter pick (**P**)                                         | Enabled                    |
-| **RECORDING** | **R** (from navigate)          | **R** again | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
-| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**  | **←/→** or **Page Up/Page Down** step poses                                             | Disabled                   |
-| **PICK**      | **P**                          | **P**       | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
+| Mode / state  | Enter                          | Exit                 | What you can do                                                                         | Movement keys              |
+| ------------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
+| **NAVIGATE**  | Default; exit PICK with **P**  | —                    | Fly, record (**R** / **B**), enter pick (**P**)                                         | Enabled                    |
+| **RECORDING** | **R** (from navigate)          | **R** again          | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
+| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**           | **←/→** or **Page Up/Page Down** step poses                                             | Disabled                   |
+| **PICK**      | **P**                          | **P** (clears picks) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
 
 
 In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
@@ -109,7 +109,7 @@ Keys work as listed unless your mode disables movement (see table above).
 | **← / →**                 | Yaw left / right                                     |
 | **↑ / ↓**                 | Pitch up / down                                      |
 | **Page Up / Page Down**   | Move up / down                                       |
-| **`,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
+| `**,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
 | **R**                     | Toggle recording on / off                            |
 | **B**                     | Bookmark pose (only while recording)                 |
 | **Ctrl+R**                | Enter playback (if poses exist)                      |
@@ -132,7 +132,7 @@ Keys work as listed unless your mode disables movement (see table above).
 
 | Key                        | Action                                         |
 | -------------------------- | ---------------------------------------------- |
-| **P**                      | Exit pick mode → NAVIGATE                      |
+| **P**                      | Exit pick mode → NAVIGATE (clears all picks)   |
 | **Left-click Camera View** | Set 2D image point (yellow marker)             |
 | **Left-click Global View** | Set matching 3D terrain point (completes pair) |
 | **C**                      | Compute pose from picks (needs ≥4)             |
