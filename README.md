@@ -22,32 +22,19 @@ Implementation details: [docs/](docs/).
 **Windows (first time)** — create and activate the project virtual environment:
 
 ```powershell
-& "$env:LOCALAPPDATA\Programs\Python\Python312\python.exe" -m venv .venv
+python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 ```
 
-If `python` opens the Microsoft Store, disable the **python.exe** / **python3.exe**
-app execution aliases (Settings → Apps → Advanced app settings → App execution aliases),
-or always activate `.venv` first (see below).
-
 **Run** (after setup):
 
 ```powershell
-# Option A — no activation needed (works even if PowerShell blocks scripts)
-.\.venv\Scripts\python.exe main.py
-
-# Option B — PowerShell activate (if scripts are allowed)
 .\.venv\Scripts\Activate.ps1
-python main.py
-
-# Option C — Command Prompt
-.\.venv\Scripts\activate.bat
 python main.py
 ```
 
-If `Activate.ps1` is blocked, either use **Option A**, switch the terminal to
-**Command Prompt**, or allow scripts for your user account once:
+If `Activate.ps1` is blocked, allow scripts for your user account once:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
@@ -94,12 +81,14 @@ sudo dnf install mesa-libGL freeglut-devel  # Fedora
 The app is always in one **interaction mode**. Recording is a separate
 **recorder state** that can be active while you navigate.
 
-| Mode / state | Enter | Exit | What you can do | Movement keys |
-|--------------|-------|------|-----------------|---------------|
-| **NAVIGATE** | Default; exit PICK with **P** | — | Fly, record (**R** / **B**), enter pick (**P**) | Enabled |
-| **RECORDING** | **R** (from navigate) | **R** again | **B** bookmarks current pose | Enabled (same as navigate) |
-| **PLAYBACK** | **Ctrl+R** (needs saved poses) | **Ctrl+R** | **←/→** or **Page Up/Page Down** step poses | Disabled |
-| **PICK** | **P** | **P** | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled |
+
+| Mode / state  | Enter                          | Exit        | What you can do                                                                         | Movement keys              |
+| ------------- | ------------------------------ | ----------- | --------------------------------------------------------------------------------------- | -------------------------- |
+| **NAVIGATE**  | Default; exit PICK with **P**  | —           | Fly, record (**R** / **B**), enter pick (**P**)                                         | Enabled                    |
+| **RECORDING** | **R** (from navigate)          | **R** again | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
+| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**  | **←/→** or **Page Up/Page Down** step poses                                             | Disabled                   |
+| **PICK**      | **P**                          | **P**       | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
+
 
 In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
 do not run.
@@ -112,40 +101,46 @@ Keys work as listed unless your mode disables movement (see table above).
 
 ### Navigation (NAVIGATE and while RECORDING)
 
-| Key | Action |
-|-----|--------|
-| **W / S** | Move forward / backward (XZ plane; height unchanged) |
-| **A / D** or **Q / E** | Strafe left / right |
-| **← / →** | Yaw left / right |
-| **↑ / ↓** | Pitch up / down |
-| **Page Up / Page Down** | Move up / down |
-| **`,` / `.`** (`<` / `>`) | Move down / up (alternate) |
-| **R** | Toggle recording on / off |
-| **B** | Bookmark pose (only while recording) |
-| **Ctrl+R** | Enter playback (if poses exist) |
-| **P** | Toggle pick mode |
-| **ESC** | Quit |
+
+| Key                       | Action                                               |
+| ------------------------- | ---------------------------------------------------- |
+| **W / S**                 | Move forward / backward (XZ plane; height unchanged) |
+| **A / D** or **Q / E**    | Strafe left / right                                  |
+| **← / →**                 | Yaw left / right                                     |
+| **↑ / ↓**                 | Pitch up / down                                      |
+| **Page Up / Page Down**   | Move up / down                                       |
+| **`,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
+| **R**                     | Toggle recording on / off                            |
+| **B**                     | Bookmark pose (only while recording)                 |
+| **Ctrl+R**                | Enter playback (if poses exist)                      |
+| **P**                     | Toggle pick mode                                     |
+| **ESC**                   | Quit                                                 |
+
 
 ### Playback (PLAYBACK mode)
 
-| Key | Action |
-|-----|--------|
-| **← / →** | Previous / next bookmarked pose |
+
+| Key                     | Action                               |
+| ----------------------- | ------------------------------------ |
+| **← / →**               | Previous / next bookmarked pose      |
 | **Page Up / Page Down** | Next / previous pose (same as ← / →) |
-| **Ctrl+R** | Exit playback → NAVIGATE |
+| **Ctrl+R**              | Exit playback → NAVIGATE             |
+
 
 ### Picking & pose (PICK mode, plus global keys)
 
-| Key | Action |
-|-----|--------|
-| **P** | Exit pick mode → NAVIGATE |
-| **Left-click Camera View** | Set 2D image point (yellow marker) |
+
+| Key                        | Action                                         |
+| -------------------------- | ---------------------------------------------- |
+| **P**                      | Exit pick mode → NAVIGATE                      |
+| **Left-click Camera View** | Set 2D image point (yellow marker)             |
 | **Left-click Global View** | Set matching 3D terrain point (completes pair) |
-| **C** | Compute pose from picks (needs ≥4) |
-| **X** | Clear all picks |
-| **T** | Toggle true vs estimated view diff overlay |
-| **O** | Toggle center crosshair in Camera View |
-| **ESC** | Quit |
+| **C**                      | Compute pose from picks (needs ≥4)             |
+| **X**                      | Clear all picks                                |
+| **T**                      | Toggle true vs estimated view diff overlay     |
+| **O**                      | Toggle center crosshair in Camera View         |
+| **ESC**                    | Quit                                           |
+
 
 ---
 
@@ -198,11 +193,13 @@ The Global View shows a green path line and yellow markers for bookmarks.
 
 ## Dependencies
 
-| Package | Purpose |
-|---------|---------|
-| `glfw` | Window and input |
-| `PyOpenGL` | OpenGL bindings (GLUT bitmap text) |
-| `opencv-python` | `solvePnP`, heightmap I/O |
-| `numpy` | Mesh math, buffers |
+
+| Package         | Purpose                            |
+| --------------- | ---------------------------------- |
+| `glfw`          | Window and input                   |
+| `PyOpenGL`      | OpenGL bindings (GLUT bitmap text) |
+| `opencv-python` | `solvePnP`, heightmap I/O          |
+| `numpy`         | Mesh math, buffers                 |
+
 
 See [requirements.txt](requirements.txt) for pinned minimum versions.
