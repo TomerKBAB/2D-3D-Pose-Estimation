@@ -187,14 +187,62 @@ class Picker:
               f"3D={pt3d.round(3)}")
         return True
 
+    @staticmethod
+    def _copy_camera(cam: Camera | None) -> Camera | None:
+        if cam is None:
+            return None
+        copy = Camera()
+        copy.set_pose(cam.get_pose())
+        return copy
+
+    def snapshot(self) -> dict:
+        """Deep-copy pick state for per-pose storage."""
+        return {
+            "picks": [
+                {"pt2d": p["pt2d"].copy(), "pt3d": p["pt3d"].copy()}
+                for p in self.picks
+            ],
+            "trackers": [t.copy() for t in self.trackers],
+            "pending_pt2d": (
+                self.pending_pt2d.copy()
+                if self.pending_pt2d is not None else None
+            ),
+            "true_camera":    self._copy_camera(self.true_camera),
+            "computed_camera": self._copy_camera(self.computed_camera),
+            "rvec": self.rvec.copy() if self.rvec is not None else None,
+            "tvec": self.tvec.copy() if self.tvec is not None else None,
+        }
+
+    def restore(self, state: dict | None, *, quiet: bool = False):
+        """Replace live pick state from a snapshot; None clears everything."""
+        if state is None:
+            self.picks.clear()
+            self.trackers.clear()
+            self.pending_pt2d = None
+            self.true_camera = None
+            self.computed_camera = None
+            self.rvec = None
+            self.tvec = None
+            if not quiet:
+                print("[Picker] Picks cleared.")
+            return
+
+        self.picks = [
+            {"pt2d": p["pt2d"].copy(), "pt3d": p["pt3d"].copy()}
+            for p in state["picks"]
+        ]
+        self.trackers = [t.copy() for t in state["trackers"]]
+        self.pending_pt2d = (
+            state["pending_pt2d"].copy()
+            if state.get("pending_pt2d") is not None else None
+        )
+        self.true_camera     = self._copy_camera(state.get("true_camera"))
+        self.computed_camera = self._copy_camera(state.get("computed_camera"))
+        self.rvec = state["rvec"].copy() if state.get("rvec") is not None else None
+        self.tvec = state["tvec"].copy() if state.get("tvec") is not None else None
+
     def clear(self):
-        self.picks.clear()
-        self.trackers.clear()
-        self.pending_pt2d = None
-        self.rvec = None
-        self.tvec = None
-        self.computed_camera = None
-        print("[Picker] Picks cleared.")
+        self.restore(None)
 
     # pose estimation
 

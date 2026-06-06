@@ -86,8 +86,8 @@ The app is always in one **interaction mode**. Recording is a separate
 | ------------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
 | **NAVIGATE**  | Default; exit PICK with **P**  | —                    | Fly, record (**R** / **B**), enter pick (**P**)                                         | Enabled                    |
 | **RECORDING** | **R** (from navigate)          | **R** again          | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
-| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**           | **←/→** or **Page Up/Page Down** step poses                                             | Disabled                   |
-| **PICK**      | **P**                          | **P** (clears picks) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
+| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**           | **←/→** or **Page Up/Page Down** step poses; **P** to pick per pose | Disabled                   |
+| **PICK**      | **P** (works during playback too) | **P** (clears picks in navigate; preserves per-pose picks in playback) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
 
 
 In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
@@ -165,6 +165,17 @@ The Global View shows a green path line and yellow markers for bookmarks.
 4. Press **C** to run pose estimation.
 5. In the Global View, compare green (true) and orange (estimated) camera glyphs.
 6. Press **T** in pick mode (or after computing) for a pixel diff overlay in Camera View.
+
+### Part C — Per-pose picking during playback
+
+1. Record and enter playback as in Part A.
+2. Press **P** at a bookmarked pose to pick 2D–3D correspondences for that viewpoint.
+3. Press **C** to compute pose; picks and results are stored for the current pose.
+4. Step to another pose with **←/→** — picks for the previous pose are saved and hidden; the new pose shows its own picks (empty if none yet).
+5. Step back to restore that pose's picks; add more or recompute as needed.
+6. Press **P** again to exit pick mode without clearing per-pose picks. **X** clears picks for the current pose only.
+
+See [docs/playback_picks.md](docs/playback_picks.md) for details.
 
 ---
 

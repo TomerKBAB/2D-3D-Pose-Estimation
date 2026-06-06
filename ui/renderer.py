@@ -321,6 +321,7 @@ class Renderer:
         pending_2d = state_info.get("pending_2d", False)
         rec        = state_info.get("record_state", "IDLE")
         pos        = state_info.get("cam_pos", np.zeros(3))
+        playback   = state_info.get("playback_pose")
 
         draw_hud_background(0, 0, w, 22, 0.55)
 
@@ -328,6 +329,8 @@ class Renderer:
                   f"Recorder: {rec}  |  "
                   f"Picks: {picks}/4+  |  "
                   f"Pos: ({pos[0]:.2f}, {pos[1]:.2f}, {pos[2]:.2f})")
+        if playback:
+            status += f"  |  Pose: {playback}"
         if pending_2d:
             status += "  |  Pending: click Global View for 3D"
         if self._show_diff:

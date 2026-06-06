@@ -32,6 +32,10 @@ class Recorder:
         self.state: RecorderState = RecorderState.IDLE
         self._playback_index: int = 0
 
+    @property
+    def playback_index(self) -> int:
+        return self._playback_index
+
     # state transitions
 
     def toggle_record(self):

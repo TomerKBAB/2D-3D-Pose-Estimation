@@ -59,6 +59,9 @@ class App:
         # Key-repeat tracking
         self._pressed: set[int] = set()
 
+        # Per-playback-pose pick snapshots (session-only)
+        self._picks_per_pose: dict[int, dict] = {}
+
     # GLFW callbacks
 
     def on_resize(self, window, w: int, h: int):
@@ -93,15 +96,17 @@ class App:
             if ctrl:
                 # Ctrl+R → enter/exit playback
                 if self.recorder.state == RecorderState.PLAYBACK:
+                    self._save_picks_for_pose(self.recorder.playback_index)
                     self.recorder.exit_playback()
                     self.mode = AppMode.NAVIGATE
                 else:
                     self.recorder.enter_playback()
                     if self.recorder.state == RecorderState.PLAYBACK:
                         self.mode = AppMode.PLAYBACK
-                        # Load first pose
+                        # Load first pose and its picks
                         if self.recorder.poses:
                             self.camera.set_pose(self.recorder.poses[0])
+                            self._load_picks_for_pose(self.recorder.playback_index)
             else:
                 self.recorder.toggle_record()
                 if self.recorder.state == RecorderState.IDLE:
@@ -117,12 +122,15 @@ class App:
         # P key: toggle pick mode
         elif key == glfw.KEY_P:
             if self.mode == AppMode.PICK:
-                self.picker.clear()
-                self.mode = AppMode.NAVIGATE
+                if self.recorder.state == RecorderState.PLAYBACK:
+                    self._save_picks_for_pose(self.recorder.playback_index)
+                    self.mode = AppMode.PLAYBACK
+                else:
+                    self.picker.clear()
+                    self.mode = AppMode.NAVIGATE
                 print("[App] Pick mode OFF")
             else:
                 self.mode = AppMode.PICK
-                # Save the current camera as the 'true' camera for comparison
                 self.picker.true_camera = Camera()
                 self.picker.true_camera.set_pose(self.camera.get_pose())
                 print("[App] Pick mode ON — click Camera View (2D), "
@@ -143,14 +151,25 @@ class App:
 
         # X key: clear picks
         elif key == glfw.KEY_X:
-            self.picker.clear()
+            if self.recorder.state == RecorderState.PLAYBACK:
+                self.picker.clear()
+                self._picks_per_pose.pop(self.recorder.playback_index, None)
+            else:
+                self.picker.clear()
 
-        # Arrow/page keys in PLAYBACK mode
-        elif self.mode == AppMode.PLAYBACK:
+        # Arrow/page keys during playback (works in PLAYBACK and PICK modes)
+        elif self.recorder.state == RecorderState.PLAYBACK:
+            old_idx = self.recorder.playback_index
             if key == glfw.KEY_RIGHT or key == glfw.KEY_PAGE_UP:
                 self.recorder.step_forward(self.camera)
             elif key == glfw.KEY_LEFT or key == glfw.KEY_PAGE_DOWN:
                 self.recorder.step_backward(self.camera)
+            if self.recorder.playback_index != old_idx:
+                self._save_picks_for_pose(old_idx)
+                self._load_picks_for_pose(self.recorder.playback_index)
+                if self.mode == AppMode.PICK:
+                    self.picker.true_camera = Camera()
+                    self.picker.true_camera.set_pose(self.camera.get_pose())
 
     # continuous movement (per-frame, respects key-repeat)
 
@@ -178,6 +197,12 @@ class App:
         if glfw.KEY_E in p or glfw.KEY_D in p: self.camera.strafe_right()
         if glfw.KEY_W in p: self.camera.move_forward()
         if glfw.KEY_S in p: self.camera.move_backward()
+
+    def _save_picks_for_pose(self, index: int):
+        self._picks_per_pose[index] = self.picker.snapshot()
+
+    def _load_picks_for_pose(self, index: int):
+        self.picker.restore(self._picks_per_pose.get(index), quiet=True)
 
     # picking
 
@@ -224,6 +249,9 @@ class App:
             "record_state": self.recorder.state.name,
             "cam_pos":      self.camera.position,
         }
+        if self.recorder.state == RecorderState.PLAYBACK and self.recorder.poses:
+            idx = self.recorder.playback_index
+            state["playback_pose"] = f"{idx + 1}/{len(self.recorder.poses)}"
 
         self.renderer.render_global(
             self.terrain, self.camera,
