@@ -30,6 +30,7 @@ from utils.gl_helpers import (
     draw_hud_background,
     GLUT_BITMAP_HELVETICA_18,
     GLUT_BITMAP_HELVETICA_12,
+    enable_high_quality,
 )
 
 
@@ -39,9 +40,11 @@ class Renderer:
     """
 
     # Fixed global-view orbit parameters
-    ORBIT_DISTANCE = 30.0
-    ORBIT_AZIMUTH  = 35.0   # degrees
-    ORBIT_ELEVATION= 40.0   # degrees
+    ORBIT_DISTANCE = 30.0  # default, will be overridden to fit terrain
+    ORBIT_AZIMUTH  = 0.0   # top-down view
+    ORBIT_ELEVATION = 85.0   # near top-down view
+    # Multiplier to scale orbit distance when fitting terrain (tighter zoom)
+    FIT_MULTIPLIER = 0.5
 
     FOV = 60.0
 
@@ -61,6 +64,7 @@ class Renderer:
     def on_resize(self, w: int, h: int):
         self.win_w = w
         self.win_h = h
+        # Recreate orbit camera; distance will be set later when terrain is known
         self._global_camera = self._make_orbit_camera()
 
     # viewport dimensions
@@ -84,6 +88,9 @@ class Renderer:
     # global orbit camera
 
     def _make_orbit_camera(self) -> Camera:
+        """Create an orbit camera with default parameters.
+        The distance will be adjusted later to fit the terrain.
+        """
         import math
         az  = math.radians(self.ORBIT_AZIMUTH)
         el  = math.radians(self.ORBIT_ELEVATION)
@@ -92,13 +99,27 @@ class Renderer:
         y   = d * math.sin(el)
         z   = d * math.cos(el) * math.cos(az)
         cam = Camera(position=np.array([x, y, z]))
-        # Make it look at origin
-        forward = -np.array([x, y, z])
-        forward /= np.linalg.norm(forward)
-        # simple: use gluLookAt via a wrapper cam
+        # Look at origin
         cam._look_at = np.zeros(3)
         cam._use_look_at = True
         return cam
+    
+    def _fit_orbit_to_terrain(self, terrain):
+        """Adjust the orbit camera distance so the entire terrain fits in view.
+        Computes a suitable distance based on the terrain's bounding box diagonal.
+        """
+        # Get terrain bounds: ((min_x, min_y, min_z), (max_x, max_y, max_z))
+        bbox_min, bbox_max = terrain.bbox()
+        # Compute size extents
+        extents = np.array(bbox_max) - np.array(bbox_min)
+        # Approximate needed distance as 1.5 * diagonal length
+        diag = np.linalg.norm(extents)
+        new_dist = diag * 1.5
+        # Update orbit parameters using a tighter fit multiplier
+        self.ORBIT_DISTANCE = new_dist * self.FIT_MULTIPLIER
+        # Recreate orbit camera with new distance
+        self._global_camera = self._make_orbit_camera()
+
 
     def apply_global_camera(self):
         """Load the fixed orbit camera into GL_MODELVIEW."""
@@ -119,11 +140,15 @@ class Renderer:
 
     def render_global(self, terrain, camera: Camera,
                       recorder, picker, state_info: dict):
-        """Render the Global View (left viewport)."""
+        """Render the Global View (left viewport). Adjust camera to fit terrain."""
+        # Ensure the orbit camera fits the terrain bounds
+        self._fit_orbit_to_terrain(terrain)
         x, y, w, h = self.global_viewport
         glViewport(x, y, w, h)
         glScissor( x, y, w, h)
         glEnable(GL_SCISSOR_TEST)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        enable_high_quality()
 
         # Sky gradient background
         draw_sky_gradient(w, h)

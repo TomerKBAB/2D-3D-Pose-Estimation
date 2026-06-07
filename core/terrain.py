@@ -37,10 +37,10 @@ class Terrain:
 
     def __init__(self,
                  heightmap_path: str = None,
-                 grid_w: int = 128,
-                 grid_d: int = 128,
-                 scale_xz: float = 0.25,
-                 scale_y: float = 8.0,
+        grid_w: int = 256,  # increased resolution for finer mesh
+        grid_d: int = 256,  # increased resolution for finer mesh
+        scale_xz: float = 0.25,
+        scale_y: float = 8.0,
                  raw_width: int = None,
                  raw_height: int = None):
         self.scale_xz = scale_xz

@@ -32,11 +32,17 @@ def main():
     glfw.window_hint(glfw.CONTEXT_VERSION_MINOR, 1)
 
     width, height = 1400, 700
+    # Enable 4x MSAA for smoother visuals
+    glfw.window_hint(glfw.SAMPLES, 4)
     window = glfw.create_window(width, height,
                                 "3D Terrain — Pose Estimation", None, None)
     if not window:
         glfw.terminate()
         sys.exit("Window creation failed")
+
+    # Enable multisampling
+    from OpenGL.GL import glEnable, GL_MULTISAMPLE
+    glEnable(GL_MULTISAMPLE)
 
     glfw.make_context_current(window)
     glfw.swap_interval(1)            # vsync

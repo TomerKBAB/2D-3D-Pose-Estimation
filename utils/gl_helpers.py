@@ -177,6 +177,19 @@ def draw_sky_gradient(width: int, height: int):
 
 # HUD helpers
 
+def enable_high_quality():
+    """Enable OpenGL features for smoother rendering in the Global View."""
+    # Enable multisampling (already enabled, but ensure state)
+    glEnable(GL_MULTISAMPLE)
+    # Smooth lines and polygons
+    glEnable(GL_LINE_SMOOTH)
+    glEnable(GL_POLYGON_SMOOTH)
+    glHint(GL_LINE_SMOOTH_HINT, GL_NICEST)
+    glHint(GL_POLYGON_SMOOTH_HINT, GL_NICEST)
+    # Enable dithering for better color gradients
+    glEnable(GL_DITHER)
+
+
 def draw_hud_background(x: int, y: int, w: int, h: int,
                          alpha: float = 0.45):
     """Semi-transparent dark rectangle for text backgrounds."""
