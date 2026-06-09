@@ -11,6 +11,9 @@ States
 from enum import Enum, auto
 import numpy as np
 from OpenGL.GL import *
+from OpenGL.GLU import *
+
+from picking.picker import Picker
 
 
 class RecorderState(Enum):
@@ -32,9 +35,20 @@ class Recorder:
         self.state: RecorderState = RecorderState.IDLE
         self._playback_index: int = 0
 
+        # Trackers mode: parallel true/computed pose sequences
+        self.tracker_true_poses: list[dict] = []
+        self.tracker_computed_poses: list[dict] = []
+        self.tracker_snapshots: list[dict] = []
+        self._tracker_index: int = 0
+        self._path_quadric = None
+
     @property
     def playback_index(self) -> int:
         return self._playback_index
+
+    @property
+    def tracker_index(self) -> int:
+        return self._tracker_index
 
     # state transitions
 
@@ -68,6 +82,43 @@ class Recorder:
         self.poses.append(pose)
         print(f"[Recorder] Pose {len(self.poses)} saved: "
               f"pos={pose['position'].round(2)}")
+
+    # trackers mode
+
+    def bookmark_tracker_pair(self, true_pose: dict, computed_pose: dict,
+                              snapshot: dict):
+        """Store a true/computed pose pair from automatic tracker capture."""
+        self.tracker_true_poses.append(true_pose)
+        self.tracker_computed_poses.append(computed_pose)
+        self.tracker_snapshots.append(snapshot)
+        self._tracker_index = len(self.tracker_true_poses) - 1
+        n = len(self.tracker_true_poses)
+        print(f"[Recorder] Tracker capture {n} saved "
+              f"(true + computed pose).")
+
+    def step_tracker_forward(self, camera, picker) -> bool:
+        """Step to next tracker timestep (N key)."""
+        if not self.tracker_true_poses:
+            return False
+        self._tracker_index = min(
+            self._tracker_index + 1, len(self.tracker_true_poses) - 1)
+        self._load_tracker_step(camera, picker)
+        return True
+
+    def step_tracker_backward(self, camera, picker) -> bool:
+        """Step to previous tracker timestep (M key)."""
+        if not self.tracker_true_poses:
+            return False
+        self._tracker_index = max(self._tracker_index - 1, 0)
+        self._load_tracker_step(camera, picker)
+        return True
+
+    def _load_tracker_step(self, camera, picker):
+        idx = self._tracker_index
+        camera.set_pose(self.tracker_true_poses[idx])
+        picker.restore(self.tracker_snapshots[idx], quiet=True)
+        n = len(self.tracker_true_poses)
+        print(f"[Recorder] Tracker step {idx + 1}/{n}")
 
     # playback
 
@@ -134,3 +185,60 @@ class Recorder:
             glVertex3fv(pos.astype(np.float32))
             glEnd()
             glPointSize(1.0)
+
+    def draw_tracker_paths(self):
+        """
+        Draw true (green) and computed (orange) tracker fly-through paths
+        with waypoint spheres and camera frustums at each capture.
+        """
+        if not self.tracker_true_poses:
+            return
+
+        if self._path_quadric is None:
+            self._path_quadric = gluNewQuadric()
+
+        true_color = (0.15, 0.85, 0.2)
+        comp_color = (1.0, 0.45, 0.1)
+        waypoint_r = 0.12
+        idx = self._tracker_index
+
+        glDisable(GL_LIGHTING)
+
+        # Polylines
+        glColor3f(*true_color)
+        glLineWidth(2.5)
+        glBegin(GL_LINE_STRIP)
+        for pose in self.tracker_true_poses:
+            glVertex3fv(pose["position"].astype(np.float32))
+        glEnd()
+
+        glColor3f(*comp_color)
+        glBegin(GL_LINE_STRIP)
+        for pose in self.tracker_computed_poses:
+            glVertex3fv(pose["position"].astype(np.float32))
+        glEnd()
+        glLineWidth(1.0)
+
+        # Waypoint spheres + frustums at each capture
+        for i, (true_pose, comp_pose) in enumerate(
+                zip(self.tracker_true_poses, self.tracker_computed_poses)):
+            highlight = (i == idx)
+            lw = 3.5 if highlight else 1.5
+
+            pos = true_pose["position"]
+            glPushMatrix()
+            glTranslatef(float(pos[0]), float(pos[1]), float(pos[2]))
+            glColor3f(*true_color)
+            gluSphere(self._path_quadric, waypoint_r, 10, 10)
+            glPopMatrix()
+            Picker.draw_camera_glyph_from_pose(
+                true_pose, true_color, line_width=lw)
+
+            pos = comp_pose["position"]
+            glPushMatrix()
+            glTranslatef(float(pos[0]), float(pos[1]), float(pos[2]))
+            glColor3f(*comp_color)
+            gluSphere(self._path_quadric, waypoint_r, 10, 10)
+            glPopMatrix()
+            Picker.draw_camera_glyph_from_pose(
+                comp_pose, comp_color, line_width=lw)

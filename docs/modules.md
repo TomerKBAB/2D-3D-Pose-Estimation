@@ -8,10 +8,12 @@
 
 ## `core/app.py`
 
-- **App** — wires `Terrain`, `Camera`, `Recorder`, `Picker`, `Renderer`.
+- **App** — wires `Terrain`, `Camera`, `Recorder`, `Picker`, `Renderer`,
+  `SphereTrackers`.
 - **AppMode** — `NAVIGATE`, `PLAYBACK`, `PICK`.
-- Keyboard: mode switches (R, B, Ctrl+R, P, C, T, O, X), playback stepping,
+- Keyboard: mode switches (R, B, Ctrl+R, P, C, T, O, X, N, M), playback stepping,
   ESC quit.
+- **\_capture_tracker_frame** — auto-pick + PnP when B pressed and recorder idle.
 - **update** — continuous movement from held keys when allowed.
 - **render** — builds HUD state dict and calls renderer methods.
 - **\_do_pick** — maps GLFW cursor to GL coords and Camera View viewport bounds.
@@ -30,16 +32,23 @@
 - `draw_for_picking` — per-face unique colors for FBO pass.
 - `get_face_centroid(index)` — 3D point for a picked triangle.
 
+## `core/sphere_trackers.py`
+
+- **SphereTrackers** — fixed 3D sphere landmarks on terrain grid vertices.
+- `encode_id` / `decode_id` — RGB color hack for FBO picking.
+- `from_terrain` — placement; `draw` / `draw_for_picking` — GLU spheres.
+
 ## `core/recorder.py`
 
 - **RecorderState** — `IDLE`, `RECORDING`, `PLAYBACK`.
-- **Recorder** — list of pose dicts; `bookmark`, `step_forward` / `step_backward`,
-  `draw_path` for global view visualization.
+- **Recorder** — navigation poses; tracker true/computed pose lists;
+  `bookmark`, `bookmark_tracker_pair`, `step_tracker_*`, `draw_path`,
+  `draw_tracker_paths`.
 
 ## `picking/picker.py`
 
-- **Picker** — FBO lifecycle, `pick`, `compute_pose`, tracker pillars,
-  `draw_camera_glyph` helpers.
+- **Picker** — FBO lifecycle, manual pick, `auto_pick_spheres`, `compute_pose`,
+  tracker pillars, `draw_camera_glyph` helpers.
 - Stores `true_camera`, `computed_camera`, `rvec`, `tvec`.
 
 ## `ui/renderer.py`

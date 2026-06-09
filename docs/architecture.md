@@ -4,6 +4,7 @@ High-level structure of the application. For step-by-step flows, see:
 
 - [code_flow_explanation.md](code_flow_explanation.md) — heightmap → mesh → render loop
 - [picking_pose_flow.md](picking_pose_flow.md) — pick mode, FBO, solvePnP
+- [trackers_mode.md](trackers_mode.md) — automatic sphere correspondences
 
 User controls and modes: [../README.md](../README.md).
 
@@ -16,6 +17,7 @@ flowchart TB
   app --> camera[core/camera.py]
   app --> recorder[core/recorder.py]
   app --> picker[picking/picker.py]
+  app --> spheres[core/sphere_trackers.py]
   app --> renderer[ui/renderer.py]
   picker --> terrain
   picker --> camera
@@ -38,17 +40,27 @@ into the user camera.
 Movement via held keys (`_handle_held_keys`) runs only in `NAVIGATE` (recording
 does not change `App.mode`).
 
+## Trackers mode (recorder-gated)
+
+Colored 3D spheres (`SphereTrackers`) are placed at startup. When
+`Recorder.state` is **IDLE**, **B** runs automatic sphere picking from the Camera
+View color buffer, PnP, and stores true/computed pose pairs. When **RECORDING**,
+**B** bookmarks navigation poses only. **N** / **M** step tracker timesteps.
+
+Details: [trackers_mode.md](trackers_mode.md).
+
 ## Render pipeline
 
 Each frame (`App.render`):
 
-1. `Renderer.render_global` — left half: fixed-orbit overview, terrain, recorded
-   path, pick markers, true/estimated camera glyphs.
+1. `Renderer.render_global` — left half: scene-aware orbit overview (auto-frames
+   terrain + paths), tracker spheres, recorded paths, pick markers, camera glyphs.
 2. `Renderer.render_camera_view` — right half: user 6-DOF camera, optional diff overlay.
 3. `Renderer.render_hud` — full-window labels, status bar, key hints.
 
-Viewports use `glViewport` + `glScissor`. Global orbit parameters live in
-`ui/renderer.py` (`ORBIT_DISTANCE`, azimuth, elevation).
+Viewports use `glViewport` + `glScissor`. Each frame, Global View orbit distance
+and look-at are computed from terrain bounds plus all recorded camera positions
+(`MIN_ORBIT_DISTANCE`, `GLOBAL_FOV`, azimuth/elevation in `ui/renderer.py`).
 
 ## Terrain mesh
 
@@ -58,15 +70,14 @@ triangulated grid with VBOs/IBO, and exposes `draw` (shaded) and `draw_for_picki
 
 ## Color picking (FBO)
 
-`Picker` uses an off-screen framebuffer at Camera View resolution — not legacy
-`GL_SELECT`:
+`Picker` uses an off-screen framebuffer — not legacy `GL_SELECT`:
 
-1. Render terrain with per-face colors into the FBO.
-2. `glReadPixels` at the cursor (GL Y from bottom; app converts from GLFW).
-3. Decode RGB → face index → triangle centroid as 3D world point.
-4. Store 2D–3D correspondence and draw tracker pillars.
+**Manual pick (Global View):** render terrain with per-face colors; read cursor pixel.
 
-Details: [picking_pose_flow.md](picking_pose_flow.md).
+**Trackers (Camera View):** render ID-colored spheres from user camera; read full
+frame; decode IDs and compute 2D centroids.
+
+Details: [picking_pose_flow.md](picking_pose_flow.md), [trackers_mode.md](trackers_mode.md).
 
 ## Pose estimation
 

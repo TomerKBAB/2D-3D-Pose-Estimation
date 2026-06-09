@@ -111,7 +111,8 @@ Keys work as listed unless your mode disables movement (see table above).
 | **Page Up / Page Down**   | Move up / down                                       |
 | `**,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
 | **R**                     | Toggle recording on / off                            |
-| **B**                     | Bookmark pose (only while recording)                 |
+| **B**                     | Tracker capture (idle) or bookmark pose (recording)  |
+| **N / M**                 | Step tracker timesteps (when captures exist)         |
 | **Ctrl+R**                | Enter playback (if poses exist)                      |
 | **P**                     | Toggle pick mode                                     |
 | **ESC**                   | Quit                                                 |
@@ -166,7 +167,24 @@ The Global View shows a green path line and yellow markers for bookmarks.
 5. In the Global View, compare green (true) and orange (estimated) camera glyphs.
 6. Press **T** in pick mode (or after computing) for a pixel diff overlay in Camera View.
 
-### Part C — Per-pose picking during playback
+### Part C — Trackers mode (automatic correspondences)
+
+Colored 3D spheres are placed on the terrain at startup. With recording **off**
+(`R` not active), **B** automatically picks visible spheres via the color buffer,
+runs PnP, and stores both true and computed camera poses.
+
+1. Fly to a viewpoint where several colored spheres are visible (≥4).
+2. Ensure **R** is off (recorder idle).
+3. Press **B** — true pose saved, spheres auto-picked, pose computed.
+4. Repeat from new viewpoints to build a fly-through.
+5. Press **N** / **M** to step through tracker captures; **T** for diff overlay.
+6. Global View shows green (true) and orange (computed) paths.
+
+While **recording** (`R` on), **B** bookmarks navigation poses only (Part A).
+
+See [docs/trackers_mode.md](docs/trackers_mode.md) for details.
+
+### Part D — Per-pose picking during playback
 
 1. Record and enter playback as in Part A.
 2. Press **P** at a bookmarked pose to pick 2D–3D correspondences for that viewpoint.
@@ -190,7 +208,8 @@ See [docs/playback_picks.md](docs/playback_picks.md) for details.
 │   ├── app.py              Modes, input routing, render loop
 │   ├── camera.py           6-DOF camera (quaternion)
 │   ├── terrain.py          Heightmap → mesh (VBO/IBO)
-│   └── recorder.py         Pose bookmarks & playback
+│   ├── recorder.py         Pose bookmarks & playback
+│   └── sphere_trackers.py  ID-colored 3D tracker spheres
 ├── picking/
 │   └── picker.py           Color-picking FBO + solvePnP
 ├── ui/

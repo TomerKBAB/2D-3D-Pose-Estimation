@@ -11,7 +11,10 @@ Application Modes
   PLAYBACK  – Ctrl+R; Left/Right or Page Up/Down step recorded poses.
   PICK      – P; manual 2D (Camera View) then 3D (Global View); C runs solvePnP.
 
-Movement keys are disabled in PLAYBACK and PICK.
+Trackers (recorder IDLE): B auto-captures true pose + sphere picks + PnP.
+Trackers stepping: N/M when tracker captures exist.
+
+Movement keys are disabled in PLAYBACK, PICK, and while diff overlay (T) is on.
 """
 
 import os
@@ -22,6 +25,7 @@ from OpenGL.GL import *
 from core.camera   import Camera
 from core.terrain  import Terrain
 from core.recorder import Recorder, RecorderState
+from core.sphere_trackers import SphereTrackers
 from picking.picker import Picker
 from ui.renderer    import Renderer
 
@@ -50,6 +54,7 @@ class App:
         self.recorder = Recorder()
         self.picker   = Picker(fov_deg=Renderer.FOV)
         self.renderer = Renderer(win_w, win_h)
+        self.sphere_trackers = SphereTrackers.from_terrain(self.terrain)
 
         # Initial GL state
         glClearColor(0.12, 0.14, 0.18, 1.0)
@@ -61,6 +66,9 @@ class App:
 
         # Per-playback-pose pick snapshots (session-only)
         self._picks_per_pose: dict[int, dict] = {}
+
+        # Show 2D plus-markers after tracker capture until user moves
+        self._show_tracker_markers: bool = False
 
     # GLFW callbacks
 
@@ -115,9 +123,22 @@ class App:
                 else:
                     self.mode = AppMode.NAVIGATE  # stay in navigate while recording
 
-        # B key: bookmark pose (only in RECORDING state)
+        # B key: navigation bookmark (RECORDING) or tracker capture (IDLE)
         elif key == glfw.KEY_B:
-            self.recorder.bookmark(self.camera)
+            if self.recorder.state == RecorderState.RECORDING:
+                self.recorder.bookmark(self.camera)
+            elif self.recorder.state == RecorderState.IDLE:
+                self._capture_tracker_frame()
+
+        # N/M: step tracker timesteps (when not in playback)
+        elif key == glfw.KEY_N:
+            if self.recorder.state != RecorderState.PLAYBACK:
+                if self.recorder.step_tracker_forward(self.camera, self.picker):
+                    self._show_tracker_markers = True
+        elif key == glfw.KEY_M:
+            if self.recorder.state != RecorderState.PLAYBACK:
+                if self.recorder.step_tracker_backward(self.camera, self.picker):
+                    self._show_tracker_markers = True
 
         # P key: toggle pick mode
         elif key == glfw.KEY_P:
@@ -141,9 +162,15 @@ class App:
             _, _, vp_w, vp_h = self.renderer.camera_viewport
             self.picker.compute_pose(vp_w, vp_h)
 
-        # T key: toggle diff overlay
+        # T key: toggle diff overlay (only at a calculated capture pose)
         elif key == glfw.KEY_T:
-            self.renderer.toggle_diff()
+            if self.renderer.show_diff:
+                self.renderer.toggle_diff()
+            elif self._can_use_diff():
+                self.renderer.toggle_diff()
+            else:
+                print("[App] Diff requires a calculated pose — use N/M to step "
+                      "a capture, or compute pose (C) while at the true view.")
 
         # O key: toggle camera-view crosshair
         elif key == glfw.KEY_O:
@@ -171,13 +198,56 @@ class App:
                     self.picker.true_camera = Camera()
                     self.picker.true_camera.set_pose(self.camera.get_pose())
 
+    @staticmethod
+    def _poses_match(a: dict, b: dict,
+                     pos_eps: float = 0.08, quat_eps: float = 0.02) -> bool:
+        """True if two camera poses are effectively the same."""
+        if np.linalg.norm(a["position"] - b["position"]) > pos_eps:
+            return False
+        dot = abs(float(np.dot(a["orientation"], b["orientation"])))
+        return dot > 1.0 - quat_eps
+
+    def _calculated_reference_pose(self) -> dict | None:
+        """True pose for the current calculated viewpoint, if any."""
+        if self.mode == AppMode.PICK and self.picker.true_camera is not None:
+            return self.picker.true_camera.get_pose()
+        if self.recorder.tracker_true_poses:
+            idx = self.recorder.tracker_index
+            return self.recorder.tracker_true_poses[idx]
+        if self.picker.true_camera is not None:
+            return self.picker.true_camera.get_pose()
+        return None
+
+    def _can_use_diff(self) -> bool:
+        """Diff is allowed only when a computed pose exists and camera is at it."""
+        if self.picker.computed_camera is None:
+            return False
+        ref = self._calculated_reference_pose()
+        if ref is None:
+            return False
+        return self._poses_match(self.camera.get_pose(), ref)
+
     # continuous movement (per-frame, respects key-repeat)
 
     def _handle_held_keys(self):
         if self.mode in (AppMode.PLAYBACK, AppMode.PICK):
             return   # arrow keys have different meanings; block movement
+        if self.renderer.show_diff:
+            return   # exit diff with T before flying again
 
         p = self._pressed
+        movement_keys = (
+            glfw.KEY_PAGE_UP, glfw.KEY_PAGE_DOWN,
+            glfw.KEY_LEFT, glfw.KEY_RIGHT,
+            glfw.KEY_UP, glfw.KEY_DOWN,
+            glfw.KEY_COMMA, glfw.KEY_PERIOD,
+            glfw.KEY_Q, glfw.KEY_A, glfw.KEY_E, glfw.KEY_D,
+            glfw.KEY_W, glfw.KEY_S,
+        )
+        if self._show_tracker_markers and any(k in p for k in movement_keys):
+            self.picker.picks.clear()
+            self.picker.pending_pt2d = None
+            self._show_tracker_markers = False
 
         if glfw.KEY_PAGE_UP   in p: self.camera.move_up()
         if glfw.KEY_PAGE_DOWN in p: self.camera.move_down()
@@ -203,6 +273,34 @@ class App:
 
     def _load_picks_for_pose(self, index: int):
         self.picker.restore(self._picks_per_pose.get(index), quiet=True)
+
+    def _capture_tracker_frame(self):
+        """Auto-pick spheres, run PnP, store true + computed poses."""
+        if self.mode == AppMode.PICK:
+            print("[App] Exit pick mode before tracker capture.")
+            return
+
+        _, _, vp_w, vp_h = self.renderer.camera_viewport
+        true_pose = self.camera.get_pose()
+
+        n = self.picker.auto_pick_spheres(
+            self.sphere_trackers, self.terrain,
+            self.camera.apply, vp_w, vp_h)
+
+        if n < 4:
+            print(f"[App] Only {n} sphere(s) visible; need ≥4 for PnP.")
+            return
+
+        self.picker.true_camera = Camera()
+        self.picker.true_camera.set_pose(true_pose)
+        computed = self.picker.compute_pose(vp_w, vp_h)
+        if computed is None:
+            print("[App] Tracker capture failed — pose not saved.")
+            return
+
+        self.recorder.bookmark_tracker_pair(
+            true_pose, computed.get_pose(), self.picker.snapshot())
+        self._show_tracker_markers = True
 
     # picking
 
@@ -248,17 +346,24 @@ class App:
             "pending_2d":   self.picker.pending_pt2d is not None,
             "record_state": self.recorder.state.name,
             "cam_pos":      self.camera.position,
+            "show_tracker_markers": self._show_tracker_markers,
         }
         if self.recorder.state == RecorderState.PLAYBACK and self.recorder.poses:
             idx = self.recorder.playback_index
             state["playback_pose"] = f"{idx + 1}/{len(self.recorder.poses)}"
+        if self.recorder.tracker_true_poses:
+            idx = self.recorder.tracker_index
+            n = len(self.recorder.tracker_true_poses)
+            state["tracker_step"] = f"{idx + 1}/{n}"
 
         self.renderer.render_global(
             self.terrain, self.camera,
-            self.recorder, self.picker, state)
+            self.recorder, self.picker, state,
+            self.sphere_trackers)
 
         self.renderer.render_camera_view(
             self.terrain, self.camera,
-            self.picker, state)
+            self.picker, state,
+            self.sphere_trackers)
 
         self.renderer.render_hud(state)

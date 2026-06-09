@@ -244,6 +244,92 @@ class Picker:
     def clear(self):
         self.restore(None)
 
+    def auto_pick_spheres(self, sphere_trackers, terrain,
+                          apply_view: Callable[[], None],
+                          vp_w: int, vp_h: int) -> int:
+        """
+        Render ID-colored spheres from the user camera into the FBO,
+        with terrain depth occlusion, read the color buffer, and build
+        2D–3D correspondences.
+
+        Returns the number of visible (unoccluded) spheres detected.
+        """
+        self.picks.clear()
+        self.pending_pt2d = None
+
+        self._ensure_fbo(vp_w, vp_h)
+
+        glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
+        glViewport(0, 0, vp_w, vp_h)
+        glClearColor(1.0, 1.0, 1.0, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        aspect = vp_w / max(vp_h, 1)
+        gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
+
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        apply_view()
+
+        glEnable(GL_DEPTH_TEST)
+        glDepthFunc(GL_LESS)
+
+        # Pass A: terrain depth-only (occluder)
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+        glDisable(GL_LIGHTING)
+        terrain.draw()
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+
+        # Pass B: ID-colored spheres (depth-tested against terrain)
+        sphere_trackers.draw_for_picking()
+
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+        buf = glReadPixels(0, 0, vp_w, vp_h, GL_RGBA, GL_UNSIGNED_BYTE)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+
+        pixels = np.frombuffer(buf, dtype=np.uint8).reshape(vp_h, vp_w, 4)
+        pixels = np.flipud(pixels)
+
+        r = pixels[:, :, 0]
+        g = pixels[:, :, 1]
+        b = pixels[:, :, 2]
+        mask = ~((r == 255) & (g == 255) & (b == 255))
+
+        if not np.any(mask):
+            print("[Picker] No tracker spheres visible in Camera View.")
+            return 0
+
+        ids_full = (
+            r.astype(np.int64)
+            + g.astype(np.int64) * 256
+            + b.astype(np.int64) * 256 * 256
+        )
+        num_spheres = len(sphere_trackers)
+
+        for sphere_id in np.unique(ids_full[mask]):
+            sid = int(sphere_id)
+            if sid < 0 or sid >= num_spheres:
+                continue
+            id_mask = mask & (ids_full == sid)
+            ys, xs = np.where(id_mask)
+            cx = float(xs.mean())
+            cv_y = float(ys.mean())
+            pt3d = sphere_trackers.positions[sid]
+            self.picks.append({
+                "pt2d": np.array([cx, cv_y], dtype=np.float64),
+                "pt3d": pt3d.copy(),
+            })
+
+        print(f"[Picker] Auto-picked {len(self.picks)} sphere(s) from color buffer.")
+        return len(self.picks)
+
     # pose estimation
 
     def compute_pose(self, viewport_w: int, viewport_h: int) -> Camera | None:
@@ -336,8 +422,12 @@ class Picker:
             glPointSize(1.0)
 
     def draw_2d_markers(self, win_w: int, win_h: int,
-                        vp_x: int, vp_y: int, vp_w: int, vp_h: int):
+                        vp_x: int, vp_y: int, vp_w: int, vp_h: int,
+                        *, show: bool = True):
         """Draw crosses at 2D pick locations in Camera View."""
+        if not show:
+            return
+
         markers: list[tuple[np.ndarray, tuple[float, float, float]]] = []
         for p in self.picks:
             markers.append((p["pt2d"], (0.2, 1.0, 0.2)))
@@ -385,6 +475,20 @@ class Picker:
     @staticmethod
     def draw_camera_glyph(cam: Camera, color: tuple, label: str = ""):
         """Draw a simple camera frustum glyph at the given pose."""
+        Picker._draw_camera_glyph_impl(cam, color, line_width=2.0)
+
+    @staticmethod
+    def draw_camera_glyph_from_pose(pose: dict, color: tuple,
+                                    *, line_width: float = 2.0):
+        """Draw a camera frustum glyph from a stored pose dict."""
+        cam = Camera()
+        cam.set_pose(pose)
+        Picker._draw_camera_glyph_impl(cam, color, line_width=line_width)
+
+    @staticmethod
+    def _draw_camera_glyph_impl(cam: Camera, color: tuple,
+                                *, line_width: float = 2.0):
+        """Shared frustum wireframe drawing."""
         pos = cam.position.astype(np.float32)
         fwd = (cam.forward * 0.6).astype(np.float32)
         rgt = (cam.right   * 0.3).astype(np.float32)
@@ -397,7 +501,7 @@ class Picker:
         tr    = tip + rgt + up_
 
         glColor3f(*color)
-        glLineWidth(2.0)
+        glLineWidth(line_width)
         glBegin(GL_LINES)
         for corner in [bl, br, tl, tr]:
             glVertex3fv(pos)

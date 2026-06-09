@@ -9,7 +9,8 @@ Optional CLI: ``python main.py <heightmap>`` sets HEIGHTMAP_PATH for Terrain.
 Controls (summary; see README.md for full mode tables)
 ------------------------------------------------------
 Navigate: W/S forward-back, A/D or Q/E strafe, arrows yaw/pitch,
-          Page Up/Down or ,/. vertical, R record, B bookmark, Ctrl+R playback
+          Page Up/Down or ,/. vertical, R record,
+          B capture (idle) / bookmark (recording), N/M tracker step, Ctrl+R playback
 Playback: Left/Right or Page Up/Down step poses; Ctrl+R exit
 Pick:     P toggle; click Camera View (2D) then Global View (3D);
           C compute pose (≥4 pairs); X clear, T diff overlay, O crosshair

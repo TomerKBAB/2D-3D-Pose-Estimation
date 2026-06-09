@@ -4,7 +4,7 @@ Manages the dual split-screen layout.
   ┌─────────────────┬─────────────────┐
   │                 │                 │
   │   Global View   │   Camera View   │
-  │  (fixed orbit)  │  (first person) │
+  │  (orbit overview)│  (first person) │
   │                 │                 │
   └─────────────────┴─────────────────┘
 
@@ -16,6 +16,7 @@ Each frame:
 The diff overlay (toggle 'T') blends the true and computed camera renders.
 """
 
+import math
 import numpy as np
 from OpenGL.GL import *
 from OpenGL.GLU import *
@@ -38,12 +39,14 @@ class Renderer:
     Owns the GL rendering for both viewports plus the 2D HUD.
     """
 
-    # Fixed global-view orbit parameters
-    ORBIT_DISTANCE = 30.0
-    ORBIT_AZIMUTH  = 35.0   # degrees
-    ORBIT_ELEVATION= 40.0   # degrees
+    # Global-view orbit parameters (distance computed per frame from scene bounds)
+    MIN_ORBIT_DISTANCE = 34.0
+    ORBIT_PADDING      = 1.08
+    ORBIT_AZIMUTH      = 35.0   # degrees
+    ORBIT_ELEVATION    = 40.0   # degrees
 
-    FOV = 60.0
+    FOV        = 60.0   # Camera View + picking
+    GLOBAL_FOV = 65.0   # Global View only (slightly wider than Camera View)
 
     def __init__(self, win_w: int, win_h: int):
         self.win_w = win_w
@@ -55,13 +58,11 @@ class Renderer:
         self._buf_true     = None
         self._buf_computed = None
 
-        # Precalculate orbit camera position
-        self._global_camera = self._make_orbit_camera()
+        self._global_camera = self._default_orbit_camera()
 
     def on_resize(self, w: int, h: int):
         self.win_w = w
         self.win_h = h
-        self._global_camera = self._make_orbit_camera()
 
     # viewport dimensions
 
@@ -78,30 +79,67 @@ class Renderer:
     def toggle_diff(self):
         self._show_diff = not self._show_diff
 
+    @property
+    def show_diff(self) -> bool:
+        return self._show_diff
+
     def toggle_crosshair(self):
         self._show_crosshair = not self._show_crosshair
 
     # global orbit camera
 
-    def _make_orbit_camera(self) -> Camera:
-        import math
-        az  = math.radians(self.ORBIT_AZIMUTH)
-        el  = math.radians(self.ORBIT_ELEVATION)
-        d   = self.ORBIT_DISTANCE
-        x   = d * math.cos(el) * math.sin(az)
-        y   = d * math.sin(el)
-        z   = d * math.cos(el) * math.cos(az)
-        cam = Camera(position=np.array([x, y, z]))
-        # Make it look at origin
-        forward = -np.array([x, y, z])
-        forward /= np.linalg.norm(forward)
-        # simple: use gluLookAt via a wrapper cam
-        cam._look_at = np.zeros(3)
+    def _default_orbit_camera(self) -> Camera:
+        """Fallback orbit camera before the first render_global update."""
+        center = np.zeros(3, dtype=np.float64)
+        return self._orbit_camera_at(center, self.MIN_ORBIT_DISTANCE)
+
+    def _orbit_camera_at(self, center: np.ndarray, distance: float) -> Camera:
+        az = math.radians(self.ORBIT_AZIMUTH)
+        el = math.radians(self.ORBIT_ELEVATION)
+        x = center[0] + distance * math.cos(el) * math.sin(az)
+        y = center[1] + distance * math.sin(el)
+        z = center[2] + distance * math.cos(el) * math.cos(az)
+        cam = Camera(position=np.array([x, y, z], dtype=np.float64))
+        cam._look_at = center.astype(np.float64).copy()
         cam._use_look_at = True
         return cam
 
+    @staticmethod
+    def _collect_scene_points(terrain, recorder, camera: Camera) -> np.ndarray:
+        """Points used to frame the Global View orbit."""
+        mn, mx = terrain.bbox()
+        corners = np.array([
+            [mn[0], mn[1], mn[2]], [mx[0], mn[1], mn[2]],
+            [mn[0], mx[1], mn[2]], [mx[0], mx[1], mn[2]],
+            [mn[0], mn[1], mx[2]], [mx[0], mn[1], mx[2]],
+            [mn[0], mx[1], mx[2]], [mx[0], mx[1], mx[2]],
+        ], dtype=np.float64)
+
+        extras: list[np.ndarray] = [camera.position.astype(np.float64)]
+        for pose in recorder.poses:
+            extras.append(pose["position"].astype(np.float64))
+        for pose in recorder.tracker_true_poses:
+            extras.append(pose["position"].astype(np.float64))
+        for pose in recorder.tracker_computed_poses:
+            extras.append(pose["position"].astype(np.float64))
+
+        return np.vstack([corners, np.array(extras, dtype=np.float64)])
+
+    def _update_global_orbit(self, terrain, recorder, camera: Camera):
+        """Fit orbit distance and look-at target to terrain + recorded paths."""
+        pts = self._collect_scene_points(terrain, recorder, camera)
+        center = pts.mean(axis=0)
+        radius = float(np.linalg.norm(pts - center, axis=1).max())
+        half_fov = math.radians(self.GLOBAL_FOV / 2.0)
+        sin_half = max(math.sin(half_fov), 1e-6)
+        distance = max(
+            self.MIN_ORBIT_DISTANCE,
+            radius / sin_half * self.ORBIT_PADDING,
+        )
+        self._global_camera = self._orbit_camera_at(center, distance)
+
     def apply_global_camera(self):
-        """Load the fixed orbit camera into GL_MODELVIEW."""
+        """Load the orbit camera into GL_MODELVIEW."""
         self._apply_global_camera()
 
     def _apply_global_camera(self):
@@ -118,8 +156,11 @@ class Renderer:
     # main render entry points
 
     def render_global(self, terrain, camera: Camera,
-                      recorder, picker, state_info: dict):
+                      recorder, picker, state_info: dict,
+                      sphere_trackers=None):
         """Render the Global View (left viewport)."""
+        self._update_global_orbit(terrain, recorder, camera)
+
         x, y, w, h = self.global_viewport
         glViewport(x, y, w, h)
         glScissor( x, y, w, h)
@@ -128,8 +169,8 @@ class Renderer:
         # Sky gradient background
         draw_sky_gradient(w, h)
 
-        # Projection
-        set_perspective(self.FOV, w, h)
+        # Projection (wider FOV than Camera View for overview)
+        set_perspective(self.GLOBAL_FOV, w, h)
 
         # Modelview
         glMatrixMode(GL_MODELVIEW)
@@ -140,6 +181,9 @@ class Renderer:
         # Terrain
         terrain.draw()
 
+        if sphere_trackers is not None:
+            sphere_trackers.draw()
+
         disable_lighting()
 
         # Scene decorations
@@ -148,6 +192,7 @@ class Renderer:
 
         # Recorded path
         recorder.draw_path()
+        recorder.draw_tracker_paths()
 
         # Pick trackers
         picker.draw_trackers(terrain.bbox()[0][1])
@@ -155,15 +200,37 @@ class Renderer:
         # True camera glyph (green)
         picker.draw_camera_glyph(camera, (0.1, 1.0, 0.1), "TRUE")
 
-        # Computed camera glyph (red/orange)
+        # Computed camera glyph (orange)
         if picker.computed_camera is not None:
             picker.draw_camera_glyph(picker.computed_camera,
                                      (1.0, 0.4, 0.1), "COMPUTED")
 
+        self._render_global_legend(x, y, w, h, recorder)
+
         glDisable(GL_SCISSOR_TEST)
 
+    def _render_global_legend(self, vp_x: int, vp_y: int, vp_w: int, vp_h: int,
+                                recorder):
+        """Draw TRUE / COMPUTED legend when tracker paths are present."""
+        if not recorder.tracker_true_poses:
+            return
+
+        glDisable(GL_DEPTH_TEST)
+        glDisable(GL_LIGHTING)
+        set_ortho_2d(self.win_w, self.win_h)
+
+        lx = vp_x + 12
+        ly = vp_y + vp_h - 72
+        self._label("TRUE path / camera", lx, ly,
+                    (0.15, 0.85, 0.2), font=GLUT_BITMAP_HELVETICA_12)
+        self._label("COMPUTED path / camera", lx, ly - 16,
+                    (1.0, 0.45, 0.1), font=GLUT_BITMAP_HELVETICA_12)
+
+        glEnable(GL_DEPTH_TEST)
+
     def render_camera_view(self, terrain, camera: Camera,
-                           picker, state_info: dict):
+                           picker, state_info: dict,
+                           sphere_trackers=None):
         """Render the Camera (first-person) View (right viewport)."""
         x, y, w, h = self.camera_viewport
         glViewport(x, y, w, h)
@@ -178,6 +245,8 @@ class Renderer:
 
         setup_lighting()
         terrain.draw()
+        if sphere_trackers is not None:
+            sphere_trackers.draw()
         disable_lighting()
 
         picker.draw_trackers(terrain.bbox()[0][1])
@@ -189,7 +258,11 @@ class Renderer:
             self._render_diff_overlay(terrain, camera, picker, x, y, w, h)
 
         # 2D pick markers and center reticle overlay
-        picker.draw_2d_markers(self.win_w, self.win_h, x, y, w, h)
+        show_markers = state_info.get("show_tracker_markers", True)
+        if state_info.get("mode") == "PICK":
+            show_markers = True
+        picker.draw_2d_markers(
+            self.win_w, self.win_h, x, y, w, h, show=show_markers)
         if self._show_crosshair:
             self._render_camera_crosshair(x, y, w, h)
 
@@ -322,6 +395,7 @@ class Renderer:
         rec        = state_info.get("record_state", "IDLE")
         pos        = state_info.get("cam_pos", np.zeros(3))
         playback   = state_info.get("playback_pose")
+        tracker    = state_info.get("tracker_step")
 
         draw_hud_background(0, 0, w, 22, 0.55)
 
@@ -331,18 +405,21 @@ class Renderer:
                   f"Pos: ({pos[0]:.2f}, {pos[1]:.2f}, {pos[2]:.2f})")
         if playback:
             status += f"  |  Pose: {playback}"
+        if tracker:
+            status += f"  |  Tracker: {tracker}"
         if pending_2d:
             status += "  |  Pending: click Global View for 3D"
         if self._show_diff:
-            status += "  |  [DIFF ON]"
+            status += "  |  [DIFF ON — press T to move]"
 
         self._label(status, 6, 6, (0.85, 0.85, 0.85),
                     font=GLUT_BITMAP_HELVETICA_12)
 
         # keybind reminder
         keys = ("Arrows: move/rotate  |  </> : up/down  |  "
-                "R: record  B: bookmark  O: crosshair  Ctrl+R: playback  "
-                "P: manual pick (2D then 3D)  C: compute pose  T: diff  ESC: quit")
+                "R: record  B: capture (idle) / bookmark (rec)  "
+                "N/M: tracker step  O: crosshair  Ctrl+R: playback  "
+                "P: manual pick  C: compute  T: diff  ESC: quit")
         self._label(keys, 6, h - 42, (0.6, 0.8, 0.6),
                     font=GLUT_BITMAP_HELVETICA_12)
 
