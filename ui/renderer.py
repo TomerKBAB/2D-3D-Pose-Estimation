@@ -417,8 +417,8 @@ class Renderer:
 
         # keybind reminder
         keys = ("Arrows: move/rotate  |  </> : up/down  |  "
-                "R: record  B: capture (idle) / bookmark (rec)  "
-                "N/M: tracker step  O: crosshair  Ctrl+R: playback  "
+                "R: record  B: capture (Trackers) / bookmark (Record)  "
+                "X: toggle Trackers  N/M: step  O: crosshair  Ctrl+R: playback  "
                 "P: manual pick  C: compute  T: diff  ESC: quit")
         self._label(keys, 6, h - 42, (0.6, 0.8, 0.6),
                     font=GLUT_BITMAP_HELVETICA_12)

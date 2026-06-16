@@ -85,6 +85,13 @@ class Recorder:
 
     # trackers mode
 
+    def clear_trackers(self):
+        """Clear all saved tracker captures."""
+        self.tracker_true_poses.clear()
+        self.tracker_computed_poses.clear()
+        self.tracker_snapshots.clear()
+        self._tracker_index = 0
+
     def bookmark_tracker_pair(self, true_pose: dict, computed_pose: dict,
                               snapshot: dict):
         """Store a true/computed pose pair from automatic tracker capture."""

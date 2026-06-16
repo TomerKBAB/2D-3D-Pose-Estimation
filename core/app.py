@@ -34,6 +34,7 @@ class AppMode:
     NAVIGATE = "NAVIGATE"
     PLAYBACK = "PLAYBACK"
     PICK     = "PICK"
+    TRACKERS = "TRACKERS"
 
 
 class App:
@@ -123,20 +124,20 @@ class App:
                 else:
                     self.mode = AppMode.NAVIGATE  # stay in navigate while recording
 
-        # B key: navigation bookmark (RECORDING) or tracker capture (IDLE)
+        # B key: navigation bookmark (RECORDING) or tracker capture (TRACKERS mode)
         elif key == glfw.KEY_B:
-            if self.recorder.state == RecorderState.RECORDING:
-                self.recorder.bookmark(self.camera)
-            elif self.recorder.state == RecorderState.IDLE:
+            if self.mode == AppMode.TRACKERS:
                 self._capture_tracker_frame()
+            elif self.recorder.state == RecorderState.RECORDING:
+                self.recorder.bookmark(self.camera)
 
         # N/M: step tracker timesteps (when not in playback)
         elif key == glfw.KEY_N:
-            if self.recorder.state != RecorderState.PLAYBACK:
+            if self.mode == AppMode.TRACKERS and self.recorder.state != RecorderState.PLAYBACK:
                 if self.recorder.step_tracker_forward(self.camera, self.picker):
                     self._show_tracker_markers = True
         elif key == glfw.KEY_M:
-            if self.recorder.state != RecorderState.PLAYBACK:
+            if self.mode == AppMode.TRACKERS and self.recorder.state != RecorderState.PLAYBACK:
                 if self.recorder.step_tracker_backward(self.camera, self.picker):
                     self._show_tracker_markers = True
 
@@ -176,13 +177,20 @@ class App:
         elif key == glfw.KEY_O:
             self.renderer.toggle_crosshair()
 
-        # X key: clear picks
+        # X key: toggle Trackers Mode
         elif key == glfw.KEY_X:
-            if self.recorder.state == RecorderState.PLAYBACK:
+            if self.mode == AppMode.TRACKERS:
+                self.mode = AppMode.NAVIGATE
+                self.recorder.clear_trackers()
                 self.picker.clear()
-                self._picks_per_pose.pop(self.recorder.playback_index, None)
+                self._show_tracker_markers = False
+                print("[App] Trackers Mode OFF. Saved positions removed.")
             else:
+                self.mode = AppMode.TRACKERS
+                self.recorder.clear_trackers()
                 self.picker.clear()
+                self._show_tracker_markers = False
+                print("[App] Trackers Mode ON. Press B to capture.")
 
         # Arrow/page keys during playback (works in PLAYBACK and PICK modes)
         elif self.recorder.state == RecorderState.PLAYBACK:
@@ -276,8 +284,8 @@ class App:
 
     def _capture_tracker_frame(self):
         """Auto-pick spheres, run PnP, store true + computed poses."""
-        if self.mode == AppMode.PICK:
-            print("[App] Exit pick mode before tracker capture.")
+        if self.mode != AppMode.TRACKERS:
+            print("[App] Must be in Trackers Mode to capture.")
             return
 
         _, _, vp_w, vp_h = self.renderer.camera_viewport
@@ -356,14 +364,16 @@ class App:
             n = len(self.recorder.tracker_true_poses)
             state["tracker_step"] = f"{idx + 1}/{n}"
 
+        show_spheres = self.sphere_trackers if self.mode == AppMode.TRACKERS else None
+
         self.renderer.render_global(
             self.terrain, self.camera,
             self.recorder, self.picker, state,
-            self.sphere_trackers)
+            show_spheres)
 
         self.renderer.render_camera_view(
             self.terrain, self.camera,
             self.picker, state,
-            self.sphere_trackers)
+            show_spheres)
 
         self.renderer.render_hud(state)
