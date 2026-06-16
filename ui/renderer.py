@@ -23,7 +23,7 @@ from OpenGL.GLU import *
 
 from core.camera   import Camera
 from utils.gl_helpers import (
-    setup_lighting, disable_lighting,
+    setup_lighting, disable_lighting, LIGHTING_DEFAULT,
     set_perspective, set_ortho_2d,
     draw_world_axes, draw_ground_grid,
     draw_sky_gradient,
@@ -122,6 +122,10 @@ class Renderer:
             extras.append(pose["position"].astype(np.float64))
         for pose in recorder.tracker_computed_poses:
             extras.append(pose["position"].astype(np.float64))
+        for pose in recorder.feature_true_poses:
+            extras.append(pose["position"].astype(np.float64))
+        for pose in recorder.feature_computed_poses:
+            extras.append(pose["position"].astype(np.float64))
 
         return np.vstack([corners, np.array(extras, dtype=np.float64)])
 
@@ -157,7 +161,7 @@ class Renderer:
 
     def render_global(self, terrain, camera: Camera,
                       recorder, picker, state_info: dict,
-                      sphere_trackers=None):
+                      sphere_trackers=None, lighting_mode: str = LIGHTING_DEFAULT):
         """Render the Global View (left viewport)."""
         self._update_global_orbit(terrain, recorder, camera)
 
@@ -176,7 +180,7 @@ class Renderer:
         glMatrixMode(GL_MODELVIEW)
         self._apply_global_camera()
 
-        setup_lighting()
+        setup_lighting(lighting_mode)
 
         # Terrain
         terrain.draw()
@@ -193,6 +197,7 @@ class Renderer:
         # Recorded path
         recorder.draw_path()
         recorder.draw_tracker_paths()
+        recorder.draw_feature_paths()
 
         # Pick trackers
         picker.draw_trackers(terrain.bbox()[0][1])
@@ -211,8 +216,8 @@ class Renderer:
 
     def _render_global_legend(self, vp_x: int, vp_y: int, vp_w: int, vp_h: int,
                                 recorder):
-        """Draw TRUE / COMPUTED legend when tracker paths are present."""
-        if not recorder.tracker_true_poses:
+        """Draw TRUE / COMPUTED legend when tracker or feature paths are present."""
+        if not recorder.tracker_true_poses and not recorder.feature_true_poses:
             return
 
         glDisable(GL_DEPTH_TEST)
@@ -230,7 +235,8 @@ class Renderer:
 
     def render_camera_view(self, terrain, camera: Camera,
                            picker, state_info: dict,
-                           sphere_trackers=None):
+                           sphere_trackers=None,
+                           lighting_mode: str = LIGHTING_DEFAULT):
         """Render the Camera (first-person) View (right viewport)."""
         x, y, w, h = self.camera_viewport
         glViewport(x, y, w, h)
@@ -243,7 +249,7 @@ class Renderer:
         glMatrixMode(GL_MODELVIEW)
         camera.apply()
 
-        setup_lighting()
+        setup_lighting(lighting_mode)
         terrain.draw()
         if sphere_trackers is not None:
             sphere_trackers.draw()
@@ -255,7 +261,15 @@ class Renderer:
 
         # Optionally overlay diff
         if self._show_diff and picker.computed_camera is not None:
-            self._render_diff_overlay(terrain, camera, picker, x, y, w, h)
+            self._render_diff_overlay(
+                terrain, camera, picker, x, y, w, h, lighting_mode)
+
+        feature_matches = state_info.get("feature_matches")
+        if feature_matches:
+            picker.draw_feature_matches(
+                self.win_w, self.win_h, x, y, w, h, feature_matches,
+                true_cam=picker.true_camera,
+                computed_cam=picker.computed_camera)
 
         # 2D pick markers and center reticle overlay
         show_markers = state_info.get("show_tracker_markers", True)
@@ -268,8 +282,29 @@ class Renderer:
 
     # diff overlay
 
+    def grab_camera_view(self, terrain, camera: Camera,
+                         lighting_mode: str = LIGHTING_DEFAULT,
+                         sphere_trackers=None) -> np.ndarray:
+        """Render Camera View off-screen and return RGB (OpenCV row order)."""
+        x, y, w, h = self.camera_viewport
+        glViewport(x, y, w, h)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        draw_sky_gradient(w, h)
+        set_perspective(self.FOV, w, h)
+        glMatrixMode(GL_MODELVIEW)
+        camera.apply()
+        setup_lighting(lighting_mode)
+        terrain.draw()
+        if sphere_trackers is not None:
+            sphere_trackers.draw()
+        disable_lighting()
+        buf = glReadPixels(x, y, w, h, GL_RGB, GL_UNSIGNED_BYTE)
+        img = np.frombuffer(buf, dtype=np.uint8).reshape(h, w, 3)
+        return np.flipud(img)
+
     def _render_diff_overlay(self, terrain, true_cam: Camera,
-                              picker, vp_x, vp_y, vp_w, vp_h):
+                              picker, vp_x, vp_y, vp_w, vp_h,
+                              lighting_mode: str = LIGHTING_DEFAULT):
         """
         Render both true and computed camera views into pixel buffers,
         then show their absolute difference as a semi-transparent overlay.
@@ -280,7 +315,7 @@ class Renderer:
             set_perspective(self.FOV, vp_w, vp_h)
             glMatrixMode(GL_MODELVIEW)
             cam.apply()
-            setup_lighting()
+            setup_lighting(lighting_mode)
             terrain.draw()
             disable_lighting()
             buf = glReadPixels(vp_x, vp_y, vp_w, vp_h,
@@ -396,6 +431,10 @@ class Renderer:
         pos        = state_info.get("cam_pos", np.zeros(3))
         playback   = state_info.get("playback_pose")
         tracker    = state_info.get("tracker_step")
+        feature    = state_info.get("feature_step")
+        feature_phase = state_info.get("feature_phase")
+        ref_feats  = state_info.get("ref_features")
+        ref_views  = state_info.get("ref_views")
 
         draw_hud_background(0, 0, w, 22, 0.55)
 
@@ -407,6 +446,12 @@ class Renderer:
             status += f"  |  Pose: {playback}"
         if tracker:
             status += f"  |  Tracker: {tracker}"
+        if feature:
+            status += f"  |  Feature: {feature}"
+        if feature_phase:
+            status += f"  |  Phase: {feature_phase}"
+        if ref_feats is not None:
+            status += f"  |  Ref: {ref_feats} ({ref_views} views)"
         if pending_2d:
             status += "  |  Pending: click Global View for 3D"
         if self._show_diff:
@@ -417,8 +462,8 @@ class Renderer:
 
         # keybind reminder
         keys = ("Arrows: move/rotate  |  </> : up/down  |  "
-                "R: record  B: capture (Trackers) / bookmark (Record)  "
-                "X: toggle Trackers  N/M: step  O: crosshair  Ctrl+R: playback  "
+                "R: record  B: capture  F: feature mode  ENTER: ref view  V: run phase  "
+                "X: Trackers  N/M: step  O: crosshair  Ctrl+R: playback  "
                 "P: manual pick  C: compute  T: diff  ESC: quit")
         self._label(keys, 6, h - 42, (0.6, 0.8, 0.6),
                     font=GLUT_BITMAP_HELVETICA_12)

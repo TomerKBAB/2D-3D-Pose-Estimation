@@ -15,7 +15,12 @@ import numpy as np
 
 # lighting
 
-def setup_lighting():
+LIGHTING_PRE = "pre"
+LIGHTING_RUN = "run"
+LIGHTING_DEFAULT = "default"
+
+
+def setup_lighting(mode: str = LIGHTING_DEFAULT):
     glEnable(GL_LIGHTING)
     glEnable(GL_LIGHT0)
     glEnable(GL_DEPTH_TEST)
@@ -23,10 +28,21 @@ def setup_lighting():
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
     glShadeModel(GL_SMOOTH)
 
-    glLightfv(GL_LIGHT0, GL_POSITION, [100.0, 200.0,  80.0, 1.0])
-    glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 0.9,   0.88,  0.82, 1.0])
-    glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.35,  0.35,  0.40, 1.0])
-    glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.3,   0.3,   0.3,  1.0])
+    if mode == LIGHTING_PRE:
+        glLightfv(GL_LIGHT0, GL_POSITION, [120.0, 220.0,  60.0, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 1.0,   0.95,  0.88, 1.0])
+        glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.55,  0.52,  0.48, 1.0])
+        glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.5,   0.45,  0.35, 1.0])
+    elif mode == LIGHTING_RUN:
+        glLightfv(GL_LIGHT0, GL_POSITION, [ 40.0,  80.0, -120.0, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 0.45,  0.50,  0.65, 1.0])
+        glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.12,  0.14,  0.22, 1.0])
+        glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.15,  0.18,  0.25, 1.0])
+    else:
+        glLightfv(GL_LIGHT0, GL_POSITION, [100.0, 200.0,  80.0, 1.0])
+        glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 0.9,   0.88,  0.82, 1.0])
+        glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.35,  0.35,  0.40, 1.0])
+        glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.3,   0.3,   0.3,  1.0])
 
     glMaterialf(GL_FRONT, GL_SHININESS, 20.0)
 

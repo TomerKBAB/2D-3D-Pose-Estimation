@@ -157,6 +157,85 @@ class Picker:
               f"{self.pending_pt2d[1]:.0f}) — click terrain in Global View.")
         return True
 
+    def get_3d_point(self, screen_x: int, screen_y: int,
+                     viewport_x: int, viewport_y: int,
+                     viewport_w: int, viewport_h: int,
+                     apply_view: Callable[[], None],
+                     terrain) -> np.ndarray | None:
+        """Return 3D world point under (screen_x, screen_y), or None."""
+        face_idx = self._pick_face_at_pixel(
+            screen_x, screen_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, terrain,
+        )
+        if face_idx is None:
+            return None
+        return terrain.get_face_center(face_idx)
+
+    def get_3d_points_from_camera_keypoints(
+            self, pts2d_cv: np.ndarray,
+            apply_view: Callable[[], None],
+            terrain,
+            vp_w: int, vp_h: int) -> list[dict]:
+        """
+        Map OpenCV 2D keypoints (origin top-left, Y down) to 3D terrain points
+        using a single camera-view picking render pass.
+
+        Returns list of {pt2d, pt3d, desc_index}.
+        """
+        if pts2d_cv is None or len(pts2d_cv) == 0:
+            return []
+
+        self._ensure_fbo(vp_w, vp_h)
+        glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
+        glViewport(0, 0, vp_w, vp_h)
+        glClearColor(1.0, 1.0, 1.0, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        glDisable(GL_LIGHTING)
+        glDisable(GL_TEXTURE_2D)
+
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        aspect = vp_w / max(vp_h, 1)
+        gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
+
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        apply_view()
+        terrain.draw_for_picking()
+
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+        buf = glReadPixels(0, 0, vp_w, vp_h, GL_RGBA, GL_UNSIGNED_BYTE)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+
+        pixels = np.frombuffer(buf, dtype=np.uint8).reshape(vp_h, vp_w, 4)
+        pixels = np.flipud(pixels)
+
+        results: list[dict] = []
+        for i, pt in enumerate(pts2d_cv):
+            x = int(round(float(pt[0])))
+            y = int(round(float(pt[1])))
+            if not (0 <= x < vp_w and 0 <= y < vp_h):
+                continue
+            r, g, b, _ = pixels[y, x]
+            if r == 255 and g == 255 and b == 255:
+                continue
+            face_idx = int(r) | (int(g) << 8) | (int(b) << 16)
+            if face_idx >= len(terrain.indices):
+                continue
+            pt3d = terrain.get_face_center(face_idx)
+            results.append({
+                "pt2d": np.array([float(x), float(y)], dtype=np.float64),
+                "pt3d": pt3d.copy(),
+                "desc_index": i,
+            })
+        return results
+
     def pick_3d(self, mouse_x: int, mouse_y: int,
                 viewport_x: int, viewport_y: int,
                 viewport_w: int, viewport_h: int,
@@ -167,16 +246,14 @@ class Picker:
             print("[Picker] Pick a 2D point in Camera View first.")
             return False
 
-        face_idx = self._pick_face_at_pixel(
+        pt3d = self.get_3d_point(
             mouse_x, mouse_y,
             viewport_x, viewport_y, viewport_w, viewport_h,
             apply_view, terrain,
         )
-        if face_idx is None:
+        if pt3d is None:
             print("[Picker] No terrain under cursor in Global View.")
             return False
-
-        pt3d = terrain.get_face_center(face_idx)
         pt2d = self.pending_pt2d.copy()
         self.pending_pt2d = None
 
@@ -462,6 +539,75 @@ class Picker:
             glVertex2f(cx + half_len, cy)
             glVertex2f(cx, cy - half_len)
             glVertex2f(cx, cy + half_len)
+            glEnd()
+
+        glLineWidth(1.0)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+    def draw_feature_matches(self, win_w: int, win_h: int,
+                             vp_x: int, vp_y: int, vp_w: int, vp_h: int,
+                             matches: list[dict],
+                             true_cam: Camera | None = None,
+                             computed_cam: Camera | None = None):
+        """Draw matched feature points and true vs computed reprojection lines."""
+        if not matches:
+            return
+
+        fx = fy = (vp_h / 2.0) / np.tan(np.radians(self.fov_deg / 2.0))
+        cx, cy = vp_w / 2.0, vp_h / 2.0
+        K = np.array([[fx, 0, cx], [0, fy, cy], [0, 0, 1]], dtype=np.float64)
+        dist = np.zeros((4, 1), dtype=np.float64)
+
+        glViewport(0, 0, win_w, win_h)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        gluOrtho2D(0, win_w, 0, win_h)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+
+        glDisable(GL_DEPTH_TEST)
+        glDisable(GL_LIGHTING)
+        glLineWidth(1.5)
+
+        for m in matches:
+            pt2d = m["pt2d"]
+            cx_pt = vp_x + pt2d[0]
+            cy_pt = vp_y + (vp_h - 1 - pt2d[1])
+
+            if true_cam is not None and computed_cam is not None:
+                pt3d = m["pt3d"].reshape(1, 1, 3)
+                r_true, t_true = true_cam.get_rotation_vector(), true_cam.get_translation_vector()
+                r_comp, t_comp = (computed_cam.get_rotation_vector(),
+                                  computed_cam.get_translation_vector())
+                proj_true, _ = cv2.projectPoints(pt3d, r_true, t_true, K, dist)
+                proj_comp, _ = cv2.projectPoints(pt3d, r_comp, t_comp, K, dist)
+                tx = vp_x + proj_true[0, 0, 0]
+                ty = vp_y + (vp_h - 1 - proj_true[0, 0, 1])
+                cx2 = vp_x + proj_comp[0, 0, 0]
+                cy2 = vp_y + (vp_h - 1 - proj_comp[0, 0, 1])
+                glColor3f(1.0, 0.85, 0.2)
+                glBegin(GL_LINES)
+                glVertex2f(tx, ty)
+                glVertex2f(cx2, cy2)
+                glEnd()
+            else:
+                glColor3f(1.0, 0.85, 0.2)
+                glBegin(GL_LINE_LOOP)
+                for a in range(0, 360, 30):
+                    rad = np.radians(a)
+                    glVertex2f(cx_pt + 4 * np.cos(rad), cy_pt + 4 * np.sin(rad))
+                glEnd()
+
+            glColor3f(0.2, 1.0, 0.3)
+            glBegin(GL_LINE_LOOP)
+            for a in range(0, 360, 30):
+                rad = np.radians(a)
+                glVertex2f(cx_pt + 5 * np.cos(rad), cy_pt + 5 * np.sin(rad))
             glEnd()
 
         glLineWidth(1.0)

@@ -42,6 +42,12 @@ class Recorder:
         self._tracker_index: int = 0
         self._path_quadric = None
 
+        # Mode D: 2D feature matching captures
+        self.feature_true_poses: list[dict] = []
+        self.feature_computed_poses: list[dict] = []
+        self.feature_snapshots: list[dict] = []
+        self._feature_index: int = 0
+
     @property
     def playback_index(self) -> int:
         return self._playback_index
@@ -49,6 +55,10 @@ class Recorder:
     @property
     def tracker_index(self) -> int:
         return self._tracker_index
+
+    @property
+    def feature_index(self) -> int:
+        return self._feature_index
 
     # state transitions
 
@@ -92,6 +102,13 @@ class Recorder:
         self.tracker_snapshots.clear()
         self._tracker_index = 0
 
+    def clear_features(self):
+        """Clear all saved feature-matching captures."""
+        self.feature_true_poses.clear()
+        self.feature_computed_poses.clear()
+        self.feature_snapshots.clear()
+        self._feature_index = 0
+
     def bookmark_tracker_pair(self, true_pose: dict, computed_pose: dict,
                               snapshot: dict):
         """Store a true/computed pose pair from automatic tracker capture."""
@@ -102,6 +119,46 @@ class Recorder:
         n = len(self.tracker_true_poses)
         print(f"[Recorder] Tracker capture {n} saved "
               f"(true + computed pose).")
+
+    def bookmark_feature_pair(self, true_pose: dict, computed_pose: dict,
+                              snapshot: dict):
+        """Store a true/computed pose pair from feature matching capture."""
+        self.feature_true_poses.append(true_pose)
+        self.feature_computed_poses.append(computed_pose)
+        self.feature_snapshots.append(snapshot)
+        self._feature_index = len(self.feature_true_poses) - 1
+        n = len(self.feature_true_poses)
+        print(f"[Recorder] Feature capture {n} saved (true + computed pose).")
+
+    def step_feature_forward(self, camera, picker) -> bool:
+        if not self.feature_true_poses:
+            return False
+        self._feature_index = min(
+            self._feature_index + 1, len(self.feature_true_poses) - 1)
+        self._load_feature_step(camera, picker)
+        return True
+
+    def step_feature_backward(self, camera, picker) -> bool:
+        if not self.feature_true_poses:
+            return False
+        self._feature_index = max(self._feature_index - 1, 0)
+        self._load_feature_step(camera, picker)
+        return True
+
+    def _load_feature_step(self, camera, picker):
+        idx = self._feature_index
+        camera.set_pose(self.feature_true_poses[idx])
+        snap = self.feature_snapshots[idx]
+        picker.true_camera = picker._copy_camera(snap.get("true_camera"))
+        picker.computed_camera = picker._copy_camera(snap.get("computed_camera"))
+        picker.rvec = snap["rvec"].copy() if snap.get("rvec") is not None else None
+        picker.tvec = snap["tvec"].copy() if snap.get("tvec") is not None else None
+        picker.picks = [
+            {"pt2d": m["pt2d"].copy(), "pt3d": m["pt3d"].copy()}
+            for m in snap.get("matches", [])
+        ]
+        n = len(self.feature_true_poses)
+        print(f"[Recorder] Feature step {idx + 1}/{n}")
 
     def step_tracker_forward(self, camera, picker) -> bool:
         """Step to next tracker timestep (N key)."""
@@ -229,6 +286,58 @@ class Recorder:
         # Waypoint spheres + frustums at each capture
         for i, (true_pose, comp_pose) in enumerate(
                 zip(self.tracker_true_poses, self.tracker_computed_poses)):
+            highlight = (i == idx)
+            lw = 3.5 if highlight else 1.5
+
+            pos = true_pose["position"]
+            glPushMatrix()
+            glTranslatef(float(pos[0]), float(pos[1]), float(pos[2]))
+            glColor3f(*true_color)
+            gluSphere(self._path_quadric, waypoint_r, 10, 10)
+            glPopMatrix()
+            Picker.draw_camera_glyph_from_pose(
+                true_pose, true_color, line_width=lw)
+
+            pos = comp_pose["position"]
+            glPushMatrix()
+            glTranslatef(float(pos[0]), float(pos[1]), float(pos[2]))
+            glColor3f(*comp_color)
+            gluSphere(self._path_quadric, waypoint_r, 10, 10)
+            glPopMatrix()
+            Picker.draw_camera_glyph_from_pose(
+                comp_pose, comp_color, line_width=lw)
+
+    def draw_feature_paths(self):
+        """Draw true/computed paths from Mode D feature matching captures."""
+        if not self.feature_true_poses:
+            return
+
+        if self._path_quadric is None:
+            self._path_quadric = gluNewQuadric()
+
+        true_color = (0.15, 0.85, 0.2)
+        comp_color = (1.0, 0.45, 0.1)
+        waypoint_r = 0.12
+        idx = self._feature_index
+
+        glDisable(GL_LIGHTING)
+
+        glColor3f(*true_color)
+        glLineWidth(2.5)
+        glBegin(GL_LINE_STRIP)
+        for pose in self.feature_true_poses:
+            glVertex3fv(pose["position"].astype(np.float32))
+        glEnd()
+
+        glColor3f(*comp_color)
+        glBegin(GL_LINE_STRIP)
+        for pose in self.feature_computed_poses:
+            glVertex3fv(pose["position"].astype(np.float32))
+        glEnd()
+        glLineWidth(1.0)
+
+        for i, (true_pose, comp_pose) in enumerate(
+                zip(self.feature_true_poses, self.feature_computed_poses)):
             highlight = (i == idx)
             lw = 3.5 if highlight else 1.5
 
