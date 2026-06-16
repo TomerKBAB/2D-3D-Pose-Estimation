@@ -1,0 +1,16 @@
+---
+description: Enforces Python tech stack and directory architecture
+globs: *.py
+---
+# Tech Stack & Architecture
+
+- **Language & Libraries:** Strictly use Python 3.12+, `numpy`, `cv2` (OpenCV 4.x), and `PyOpenGL`.
+- **Module boundaries:** - Do not put business logic in `main.py`. 
+  - UI and drawing logic belongs in `ui/renderer.py`.
+  - Selection and color-buffer logic belongs in `picking/picker.py`.
+  - Feature detection/matching belongs in `picking/feature_matcher.py`.
+  - Landmark database belongs in `core/feature_map.py`.
+  - Core state, recording, and camera calculations belong in `core/`.
+- **OpenCV features:** Wrap `cv2.ORB_create()` / `cv2.SIFT_create()` in try/except with clear console messages when unavailable.
+- **Documentation:** Always update the corresponding Markdown files in the `docs/` folder when adding new modes or modifying the application flow.
+- **Stability:** The project is graded heavily on stability and bug-free execution (70% weight on results/stability). Prioritize defensive programming, error handling (especially for missing OpenCV features), and clean state transitions between modes.

@@ -1,0 +1,18 @@
+---
+description: Implementation rules for Feature Matching Mode (Part D)
+globs: core/feature_map.py, picking/feature_matcher.py, core/app.py, core/recorder.py, ui/renderer.py
+alwaysApply: false
+---
+# Feature Matching Mode (Part D)
+
+- **Goal:** Build a 3D landmark map from ORB features in reference views, then estimate camera pose at runtime by descriptor matching.
+- **Toggle:** **F** cycles Feature Mode: OFF → PRE → RUN → OFF. When Feature Mode is ON, idle **B** runs feature capture instead of tracker capture.
+- **Pre phase (FEATURE: PRE):**
+  1. **V** — register current view: grab Camera View RGB, detect ORB keypoints/descriptors.
+  2. **P** — pick landmarks: click Camera View (snaps to nearest keypoint) → Global View (3D terrain pick).
+  3. Repeat **V** at multiple viewpoints; register ≥4 landmarks before entering RUN.
+- **Run phase (FEATURE: RUN):** **B** detects features, matches to landmark DB (BF + ratio test), runs PnP, stores true/computed pose pair.
+- **Detector stack:** ORB primary (`cv2.ORB_create`); fallback SIFT if ORB unavailable or match count < 4.
+- **Matcher:** `cv2.BFMatcher` knnMatch + Lowe ratio (0.75); pose outliers rejected by `solvePnPRansac`.
+- **Lighting experiment:** default lighting in PRE; alternate lighting (`setup_lighting_alt`) in RUN.
+- **Data flow:** Landmark DB in `core/feature_map.py`; parallel `feature_*` pose lists in `core/recorder.py`; **N/M/T** same as trackers.

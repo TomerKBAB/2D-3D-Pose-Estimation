@@ -9,14 +9,19 @@
 ## `core/app.py`
 
 - **App** — wires `Terrain`, `Camera`, `Recorder`, `Picker`, `Renderer`,
-  `SphereTrackers`.
+  `SphereTrackers`, `FeatureMap`.
 - **AppMode** — `NAVIGATE`, `PLAYBACK`, `PICK`.
-- Keyboard: mode switches (R, B, Ctrl+R, P, C, T, O, X, N, M), playback stepping,
+- **FeaturePhase** — `OFF`, `PRE`, `RUN` (Part D, toggled with **F**).
+- Keyboard: mode switches (R, B, F, V, Ctrl+R, P, C, T, O, X, N, M), playback stepping,
   ESC quit.
-- **\_capture_tracker_frame** — auto-pick + PnP when B pressed and recorder idle.
-- **update** — continuous movement from held keys when allowed.
-- **render** — builds HUD state dict and calls renderer methods.
-- **\_do_pick** — maps GLFW cursor to GL coords and Camera View viewport bounds.
+- **\_capture_tracker_frame** — auto-pick + PnP when B pressed and recorder idle (Feature OFF).
+- **\_capture_feature_frame** — ORB match + PnP when B pressed in Feature RUN.
+- **\_register_feature_view** — grab frame + detect features (**V** in PRE).
+
+## `core/feature_map.py`
+
+- **FeatureMap** — reference views, landmark DB, descriptor matching for Part D.
+- **ReferenceView** / **Landmark** — stored keypoints, descriptors, 3D points.
 
 ## `core/camera.py`
 
@@ -41,9 +46,15 @@
 ## `core/recorder.py`
 
 - **RecorderState** — `IDLE`, `RECORDING`, `PLAYBACK`.
-- **Recorder** — navigation poses; tracker true/computed pose lists;
-  `bookmark`, `bookmark_tracker_pair`, `step_tracker_*`, `draw_path`,
-  `draw_tracker_paths`.
+- **Recorder** — navigation poses; tracker and feature true/computed pose lists;
+  `bookmark`, `bookmark_tracker_pair`, `bookmark_feature_pair`,
+  `step_tracker_*`, `step_feature_*`, `draw_path`, `draw_tracker_paths`,
+  `draw_feature_paths`.
+
+## `picking/feature_matcher.py`
+
+- ORB/SIFT detector factory, detect/compute, BF knnMatch + Lowe ratio,
+  keypoint snap helper.
 
 ## `picking/picker.py`
 
@@ -53,14 +64,16 @@
 
 ## `ui/renderer.py`
 
-- **Renderer** — viewport layout, global orbit camera, camera view rendering,
-  HUD, crosshair, diff overlay toggle.
-- Constants: `FOV = 60`, orbit distance/azimuth/elevation.
+- **Renderer** — viewport layout, global orbit camera (user zoom + auto-fit),
+  camera view rendering, HUD key groups, crosshair, diff overlay toggle,
+  `grab_camera_view`, keypoint overlay.
+- Constants: `FOV = 60`, `GLOBAL_FOV = 65`, orbit distance/azimuth/elevation.
+  Global View: scroll zoom-to-cursor, Home reset.
 
 ## `utils/gl_helpers.py`
 
 - Lighting setup, ground grid, world axes, sky gradient.
-- 2D ortho helpers, bitmap text via GLUT, HUD background quads.
+- 2D ortho helpers, bitmap text via GLUT, HUD background/chip quads, `text_width`.
 
 ## `utils/generate_heightmap.py`
 
