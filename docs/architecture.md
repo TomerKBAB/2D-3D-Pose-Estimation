@@ -5,6 +5,7 @@ High-level structure of the application. For step-by-step flows, see:
 - [code_flow_explanation.md](code_flow_explanation.md) — heightmap → mesh → render loop
 - [picking_pose_flow.md](picking_pose_flow.md) — pick mode, FBO, solvePnP
 - [trackers_mode.md](trackers_mode.md) — automatic sphere correspondences
+- [feature_matching_mode.md](feature_matching_mode.md) — ORB feature matching (Part D)
 
 User controls and modes: [../README.md](../README.md).
 
@@ -48,6 +49,14 @@ View color buffer, PnP, and stores true/computed pose pairs. When **RECORDING**,
 **B** bookmarks navigation poses only. **N** / **M** step tracker timesteps.
 
 Details: [trackers_mode.md](trackers_mode.md).
+
+## Feature matching mode (Part D)
+
+**F** cycles Feature Mode (PRE/RUN). In PRE, **V** registers reference views and
+**P** maps ORB keypoints to 3D via picking. In RUN, idle **B** matches descriptors
+against the landmark DB and runs PnP. Alternate lighting applies in RUN.
+
+Details: [feature_matching_mode.md](feature_matching_mode.md).
 
 ## Render pipeline
 

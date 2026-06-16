@@ -110,9 +110,13 @@ Keys work as listed unless your mode disables movement (see table above).
 | **↑ / ↓**                 | Pitch up / down                                      |
 | **Page Up / Page Down**   | Move up / down                                       |
 | `**,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
+| **Scroll** (Global View)  | Zoom toward cursor (only when hovering left 3D view) |
+| **Home**                  | Reset Global View to auto-fit                        |
 | **R**                     | Toggle recording on / off                            |
-| **B**                     | Tracker capture (idle) or bookmark pose (recording)  |
-| **N / M**                 | Step tracker timesteps (when captures exist)         |
+| **B**                     | Feature capture (F+RUN) / tracker capture (idle) / bookmark (recording) |
+| **F**                     | Cycle Feature Mode: OFF → PRE → RUN → OFF |
+| **V**                     | Register reference view (Feature PRE only) |
+| **N / M**                 | Step tracker or feature timesteps |
 | **Ctrl+R**                | Enter playback (if poses exist)                      |
 | **P**                     | Toggle pick mode                                     |
 | **ESC**                   | Quit                                                 |
@@ -184,7 +188,24 @@ While **recording** (`R` on), **B** bookmarks navigation poses only (Part A).
 
 See [docs/trackers_mode.md](docs/trackers_mode.md) for details.
 
-### Part D — Per-pose picking during playback
+### Part D — 2D Feature Matching Mode
+
+Build a landmark map from ORB features in reference views, then estimate pose by
+descriptor matching at runtime. Press **F** to cycle Feature Mode (PRE → RUN).
+
+1. Press **F** → PRE; fly to a viewpoint → **V** (detect ORB features).
+2. Press **P** → click keypoint in **Camera View**, then 3D point in **Global View**; repeat for ≥4 landmarks across views.
+3. Press **F** or **Enter** → RUN (alternate lighting enabled).
+4. Fly to new viewpoints → **B** captures true + computed poses via matching.
+5. **N** / **M** step captures; **T** diff; Global View shows true vs computed paths.
+
+When Feature Mode is OFF, idle **B** uses tracker capture (Part C).
+
+See [docs/feature_matching_mode.md](docs/feature_matching_mode.md) for details.
+
+### Playback picks (bonus)
+
+Per-pose picking during navigation playback (not part of the PDF spec):
 
 1. Record and enter playback as in Part A.
 2. Press **P** at a bookmarked pose to pick 2D–3D correspondences for that viewpoint.
@@ -209,9 +230,11 @@ See [docs/playback_picks.md](docs/playback_picks.md) for details.
 │   ├── camera.py           6-DOF camera (quaternion)
 │   ├── terrain.py          Heightmap → mesh (VBO/IBO)
 │   ├── recorder.py         Pose bookmarks & playback
+│   ├── feature_map.py      ORB landmark database (Part D)
 │   └── sphere_trackers.py  ID-colored 3D tracker spheres
 ├── picking/
-│   └── picker.py           Color-picking FBO + solvePnP
+│   ├── picker.py           Color-picking FBO + solvePnP
+│   └── feature_matcher.py  ORB detect/match helpers
 ├── ui/
 │   └── renderer.py         Dual viewports + HUD
 └── utils/

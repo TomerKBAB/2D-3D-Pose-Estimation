@@ -9,8 +9,10 @@ Optional CLI: ``python main.py <heightmap>`` sets HEIGHTMAP_PATH for Terrain.
 Controls (summary; see README.md for full mode tables)
 ------------------------------------------------------
 Navigate: W/S forward-back, A/D or Q/E strafe, arrows yaw/pitch,
-          Page Up/Down or ,/. vertical, R record,
-          B capture (idle) / bookmark (recording), N/M tracker step, Ctrl+R playback
+          Page Up/Down or ,/. vertical, scroll zoom Global View,
+          Home reset Global View,
+          R record, B capture (idle) / bookmark (recording), F feature mode,
+          V ref view (feature PRE), N/M step captures, Ctrl+R playback
 Playback: Left/Right or Page Up/Down step poses; Ctrl+R exit
 Pick:     P toggle; click Camera View (2D) then Global View (3D);
           C compute pose (≥4 pairs); X clear, T diff overlay, O crosshair
@@ -48,6 +50,7 @@ def main():
     glfw.set_framebuffer_size_callback(window, app.on_resize)
     glfw.set_key_callback(window, app.on_key)
     glfw.set_mouse_button_callback(window, app.on_mouse_button)
+    glfw.set_scroll_callback(window, app.on_scroll)
 
     # main loop
     while not glfw.window_should_close(window):

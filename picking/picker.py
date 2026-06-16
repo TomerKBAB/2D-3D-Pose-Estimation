@@ -96,12 +96,16 @@ class Picker:
                             viewport_x: int, viewport_y: int,
                             viewport_w: int, viewport_h: int,
                             apply_view: Callable[[], None],
-                            terrain) -> int | None:
+                            terrain,
+                            fov_deg: float | None = None) -> int | None:
         """Return terrain face index under cursor, or None if no hit."""
         local_x = mouse_x - viewport_x
         local_y = mouse_y - viewport_y
         if not (0 <= local_x < viewport_w and 0 <= local_y < viewport_h):
             return None
+
+        if fov_deg is None:
+            fov_deg = self.fov_deg
 
         self._ensure_fbo(viewport_w, viewport_h)
 
@@ -116,7 +120,7 @@ class Picker:
         glPushMatrix()
         glLoadIdentity()
         aspect = viewport_w / max(viewport_h, 1)
-        gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
+        gluPerspective(fov_deg, aspect, 0.05, 1000.0)
 
         glMatrixMode(GL_MODELVIEW)
         glPushMatrix()
@@ -149,6 +153,78 @@ class Picker:
 
         return face_idx
 
+    def pick_world_at_pixel(self, mouse_x: int, mouse_y: int,
+                            viewport_x: int, viewport_y: int,
+                            viewport_w: int, viewport_h: int,
+                            apply_view: Callable[[], None],
+                            terrain,
+                            fov_deg: float,
+                            plane_y: float) -> np.ndarray | None:
+        """World point under cursor: terrain face center, or plane at ``plane_y``."""
+        face_idx = self._pick_face_at_pixel(
+            mouse_x, mouse_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, terrain, fov_deg=fov_deg,
+        )
+        if face_idx is not None:
+            return terrain.get_face_center(face_idx)
+
+        return self.ray_plane_hit_at_pixel(
+            mouse_x, mouse_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, fov_deg, plane_y,
+        )
+
+    def ray_plane_hit_at_pixel(self, mouse_x: int, mouse_y: int,
+                               viewport_x: int, viewport_y: int,
+                               viewport_w: int, viewport_h: int,
+                               apply_view: Callable[[], None],
+                               fov_deg: float,
+                               plane_y: float) -> np.ndarray | None:
+        """Fast ray vs horizontal plane — no terrain FBO pick."""
+        local_x = mouse_x - viewport_x
+        local_y = mouse_y - viewport_y
+        if not (0 <= local_x < viewport_w and 0 <= local_y < viewport_h):
+            return None
+
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        aspect = viewport_w / max(viewport_h, 1)
+        gluPerspective(fov_deg, aspect, 0.05, 2000.0)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        apply_view()
+
+        model = glGetDoublev(GL_MODELVIEW_MATRIX)
+        proj = glGetDoublev(GL_PROJECTION_MATRIX)
+        vp = (0, 0, viewport_w, viewport_h)
+
+        win_near = gluUnProject(
+            float(local_x), float(local_y), 0.0,
+            model, proj, vp)
+        win_far = gluUnProject(
+            float(local_x), float(local_y), 1.0,
+            model, proj, vp)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+        origin = np.array(win_near, dtype=np.float64)
+        direction = np.array(win_far, dtype=np.float64) - origin
+        dn = np.linalg.norm(direction)
+        if dn < 1e-9:
+            return None
+        direction /= dn
+
+        if abs(direction[1]) < 1e-9:
+            return None
+        t = (plane_y - origin[1]) / direction[1]
+        if t < 0:
+            return None
+        return origin + t * direction
+
     def pick_2d(self, local_x: int, local_y: int, viewport_h: int) -> bool:
         """Store a pending 2D point from Camera View (OpenCV image coords)."""
         cv_y = float(viewport_h - 1 - local_y)
@@ -161,7 +237,8 @@ class Picker:
                 viewport_x: int, viewport_y: int,
                 viewport_w: int, viewport_h: int,
                 apply_view: Callable[[], None],
-                terrain) -> bool:
+                terrain,
+                fov_deg: float | None = None) -> bool:
         """Complete a correspondence using pending 2D + Global View 3D click."""
         if self.pending_pt2d is None:
             print("[Picker] Pick a 2D point in Camera View first.")
@@ -170,7 +247,7 @@ class Picker:
         face_idx = self._pick_face_at_pixel(
             mouse_x, mouse_y,
             viewport_x, viewport_y, viewport_w, viewport_h,
-            apply_view, terrain,
+            apply_view, terrain, fov_deg=fov_deg,
         )
         if face_idx is None:
             print("[Picker] No terrain under cursor in Global View.")
@@ -329,6 +406,18 @@ class Picker:
 
         print(f"[Picker] Auto-picked {len(self.picks)} sphere(s) from color buffer.")
         return len(self.picks)
+
+    def set_correspondences(self, correspondences: list[dict]):
+        """Replace picks from feature-matching correspondences."""
+        self.picks.clear()
+        self.trackers.clear()
+        self.pending_pt2d = None
+        for c in correspondences:
+            self.picks.append({
+                "pt2d": c["pt2d"].copy(),
+                "pt3d": c["pt3d"].copy(),
+            })
+            self.trackers.append(c["pt3d"].copy())
 
     # pose estimation
 
