@@ -93,6 +93,16 @@ class App:
 
     # GLFW callbacks
 
+    def _cursor_to_gl(self, mx: float, my: float) -> tuple[int, int]:
+        """Map GLFW window cursor to OpenGL framebuffer pixels (origin bottom-left)."""
+        win_w, win_h = glfw.get_window_size(self.window)
+        fb_w, fb_h = glfw.get_framebuffer_size(self.window)
+        if win_w <= 0 or win_h <= 0:
+            return int(mx), self.win_h - 1 - int(my)
+        sx = fb_w / win_w
+        sy = fb_h / win_h
+        return int(mx * sx), int((win_h - 1 - my) * sy)
+
     def on_resize(self, window, w: int, h: int):
         self.win_w = w
         self.win_h = h
@@ -107,6 +117,13 @@ class App:
 
     def on_mouse_button(self, window, button, action, mods):
         if button == glfw.MOUSE_BUTTON_LEFT and action == glfw.PRESS:
+            mx, my = glfw.get_cursor_pos(self.window)
+            gl_mx, gl_my = self._cursor_to_gl(mx, my)
+            if self.renderer.hit_test_drone_button(gl_mx, gl_my):
+                self.renderer.toggle_global_drone_mode(self.camera)
+                mode = "ON" if self.renderer.global_drone_mode else "OFF"
+                print(f"[App] Global View drone angle {mode}.")
+                return
             if self.mode == AppMode.PICK:
                 self._do_pick()
 
@@ -114,8 +131,7 @@ class App:
         if yoffset == 0:
             return
         mx, my = glfw.get_cursor_pos(self.window)
-        gl_mx = int(mx)
-        gl_my = self.win_h - 1 - int(my)
+        gl_mx, gl_my = self._cursor_to_gl(mx, my)
         if not self.renderer.cursor_in_global_3d(gl_mx, gl_my):
             return
         self._scroll_pending += yoffset
@@ -510,9 +526,12 @@ class App:
     def update(self):
         if self._scroll_pending != 0.0:
             self.renderer.zoom_global_at(
-                self._scroll_gl_mx, self._scroll_gl_my, self._scroll_pending)
+                self._scroll_gl_mx, self._scroll_gl_my, self._scroll_pending,
+                camera=self.camera)
             self._scroll_pending = 0.0
         self._handle_held_keys()
+        if self.renderer.check_exit_drone_on_move(self.camera):
+            print("[App] Global View drone angle OFF (drone moved).")
 
     def render(self):
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)

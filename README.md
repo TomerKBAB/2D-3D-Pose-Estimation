@@ -110,8 +110,9 @@ Keys work as listed unless your mode disables movement (see table above).
 | **↑ / ↓**                 | Pitch up / down                                      |
 | **Page Up / Page Down**   | Move up / down                                       |
 | `**,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
-| **Scroll** (Global View)  | Zoom toward cursor (only when hovering left 3D view) |
-| **Home**                  | Reset Global View to auto-fit                        |
+| **Scroll** (Global View)  | Zoom toward cursor (orbit or drone-angle mode; hover left 3D view) |
+| **Home**                  | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
+| **Drone btn** (Global HUD)| Snap Global View to drone angle; returns to orbit when drone moves |
 | **R**                     | Toggle recording on / off                            |
 | **B**                     | Feature capture (F+RUN) / tracker capture (idle) / bookmark (recording) |
 | **F**                     | Cycle Feature Mode: OFF → PRE → RUN → OFF |
@@ -140,6 +141,7 @@ Keys work as listed unless your mode disables movement (see table above).
 | **P**                      | Exit pick mode → NAVIGATE (clears all picks)   |
 | **Left-click Camera View** | Set 2D image point (yellow marker)             |
 | **Left-click Global View** | Set matching 3D terrain point (completes pair) |
+| **Drone btn** (Global HUD) | Snap drone-angle view; returns to orbit when drone moves |
 | **C**                      | Compute pose from picks (needs ≥4)             |
 | **X**                      | Clear all picks                                |
 | **T**                      | Toggle true vs estimated view diff overlay     |

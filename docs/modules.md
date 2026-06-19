@@ -65,15 +65,17 @@
 ## `ui/renderer.py`
 
 - **Renderer** — viewport layout, global orbit camera (user zoom + auto-fit),
-  camera view rendering, HUD key groups, crosshair, diff overlay toggle,
-  `grab_camera_view`, keypoint overlay.
+  optional drone-angle follow mode (HUD button), camera view rendering, HUD key
+  groups, crosshair, diff overlay toggle, `grab_camera_view`, keypoint overlay.
 - Constants: `FOV = 60`, `GLOBAL_FOV = 65`, orbit distance/azimuth/elevation.
-  Global View: scroll zoom-to-cursor, Home reset.
+  Global View: scroll zoom-to-cursor (orbit or drone dolly), Home reset (view + zoom),
+  crosshair HUD button snaps drone-angle view; movement returns to orbit.
 
 ## `utils/gl_helpers.py`
 
 - Lighting setup, ground grid, world axes, sky gradient.
-- 2D ortho helpers, bitmap text via GLUT, HUD background/chip quads, `text_width`.
+- 2D ortho helpers, bitmap text via GLUT, HUD background/chip quads, `text_width`,
+  circular HUD button + crosshair target icon helpers.
 
 ## `utils/generate_heightmap.py`
 

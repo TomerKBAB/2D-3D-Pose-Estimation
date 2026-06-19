@@ -63,13 +63,20 @@ Details: [feature_matching_mode.md](feature_matching_mode.md).
 Each frame (`App.render`):
 
 1. `Renderer.render_global` — left half: scene-aware orbit overview (auto-frames
-   terrain + paths), tracker spheres, recorded paths, pick markers, camera glyphs.
+   terrain + paths) or live drone-angle follow (HUD button), tracker spheres,
+   recorded paths, pick markers, camera glyphs.
 2. `Renderer.render_camera_view` — right half: user 6-DOF camera, optional diff overlay.
-3. `Renderer.render_hud` — full-window labels, status bar, key hints.
+3. `Renderer.render_hud` — full-window labels, status bar, key hints, drone-angle button.
 
-Viewports use `glViewport` + `glScissor`. Each frame, Global View orbit distance
-and look-at are computed from terrain bounds plus all recorded camera positions
-(`MIN_ORBIT_DISTANCE`, `GLOBAL_FOV`, azimuth/elevation in `ui/renderer.py`).
+Viewports use `glViewport` + `glScissor`. Each frame, Global View uses either:
+
+- **Orbit mode (default):** distance and look-at computed from terrain bounds plus
+  all recorded camera positions (`MIN_ORBIT_DISTANCE`, `GLOBAL_FOV`, azimuth/elevation
+  in `ui/renderer.py`). Scroll zoom adjusts orbit distance; Home restores auto-fit.
+- **Drone-angle mode:** Global View camera mirrors the true 6-DOF camera while it
+  stays still (button snap). Any drone movement returns to fixed orbit immediately.
+  Home clears drone mode, dolly offset, and orbit lock, then restores auto-fit zoom
+  and framing.
 
 ## Terrain mesh
 
