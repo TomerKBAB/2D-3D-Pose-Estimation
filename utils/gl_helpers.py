@@ -31,6 +31,23 @@ def setup_lighting():
     glMaterialf(GL_FRONT, GL_SHININESS, 20.0)
 
 
+def setup_lighting_alt():
+    """Alternate lighting for Feature Mode RUN (lighting experiment)."""
+    glEnable(GL_LIGHTING)
+    glEnable(GL_LIGHT0)
+    glEnable(GL_DEPTH_TEST)
+    glEnable(GL_COLOR_MATERIAL)
+    glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
+    glShadeModel(GL_SMOOTH)
+
+    glLightfv(GL_LIGHT0, GL_POSITION, [-60.0, 120.0, -140.0, 1.0])
+    glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 0.55,  0.60,  0.75, 1.0])
+    glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.55,  0.50,  0.45, 1.0])
+    glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.15,  0.15,  0.20, 1.0])
+
+    glMaterialf(GL_FRONT, GL_SHININESS, 12.0)
+
+
 def disable_lighting():
     glDisable(GL_LIGHTING)
 
@@ -190,3 +207,22 @@ def draw_hud_background(x: int, y: int, w: int, h: int,
     glVertex2i(x,     y + h)
     glEnd()
     glDisable(GL_BLEND)
+
+
+def draw_hud_chip(x: int, y: int, w: int, h: int, alpha: float = 0.2):
+    """Semi-transparent chip behind a HUD key-group label."""
+    draw_hud_background(x, y, w, h, alpha)
+
+
+def text_width(text: str, font=None) -> int:
+    """Return pixel width of ``text`` for a GLUT bitmap font."""
+    if font is None:
+        font = GLUT_BITMAP_HELVETICA_12  # type: ignore
+    _ensure_glut()
+    width = 0
+    for ch in text:
+        try:
+            width += glutBitmapWidth(font, ord(ch))
+        except Exception:
+            pass
+    return width

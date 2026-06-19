@@ -1,0 +1,19 @@
+---
+description: Implementation rules for Trackers Mode (Automatic Correspondences)
+globs: picking/picker.py, core/recorder.py
+alwaysApply: false
+---
+# Trackers Mode Implementation
+
+- **Goal:** Automatically record and compute camera pose using unique 3D trackers (colored spheres).
+- **Color ID Logic:** When generating unique colors for the 3D spheres, use the RGB color hack to encode IDs.
+  - In Python, encode an integer ID `i` to RGB as: 
+    `r = (i & 0x000000FF)`, `g = (i & 0x0000FF00) >> 8`, `b = (i & 0x00FF0000) >> 16`.
+  - Decode the read pixel back to an ID using: 
+    `pickedID = data[0] + data[1]*256 + data[2]*256*256`.
+- **Feature Mode override:** When Feature Mode (**F**) is ON, idle **B** is handled by feature matching instead of tracker capture.
+- **Data Flow:** When 'B' is pressed in this mode:
+  1. Record the true camera pose.
+  2. Perform automatic picking of the spheres via the color buffer.
+  3. Compute the new camera pose using the 2D-3D correspondences.
+  4. Store both paths for display in the Global View.

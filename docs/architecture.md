@@ -1,0 +1,111 @@
+# Architecture
+
+High-level structure of the application. For step-by-step flows, see:
+
+- [code_flow_explanation.md](code_flow_explanation.md) — heightmap → mesh → render loop
+- [picking_pose_flow.md](picking_pose_flow.md) — pick mode, FBO, solvePnP
+- [trackers_mode.md](trackers_mode.md) — automatic sphere correspondences
+- [feature_matching_mode.md](feature_matching_mode.md) — ORB feature matching (Part D)
+
+User controls and modes: [../README.md](../README.md).
+
+## Overview
+
+```mermaid
+flowchart TB
+  main[main.py] --> app[core/app.py]
+  app --> terrain[core/terrain.py]
+  app --> camera[core/camera.py]
+  app --> recorder[core/recorder.py]
+  app --> picker[picking/picker.py]
+  app --> spheres[core/sphere_trackers.py]
+  app --> renderer[ui/renderer.py]
+  picker --> terrain
+  picker --> camera
+  renderer --> terrain
+  renderer --> camera
+  renderer --> picker
+```
+
+`main.py` creates the GLFW window (OpenGL 2.1 compatibility context), instantiates
+`App`, and runs the poll/render loop. `App` owns all subsystems and routes input.
+
+## Application modes
+
+`App.mode` is one of `NAVIGATE`, `PLAYBACK`, or `PICK` (`core/app.py`).
+
+`Recorder.state` is separate: `IDLE`, `RECORDING`, or `PLAYBACK`. You can record
+while navigating; playback sets `App.mode` to `PLAYBACK` and loads bookmarked poses
+into the user camera.
+
+Movement via held keys (`_handle_held_keys`) runs only in `NAVIGATE` (recording
+does not change `App.mode`).
+
+## Trackers mode (recorder-gated)
+
+Colored 3D spheres (`SphereTrackers`) are placed at startup. When
+`Recorder.state` is **IDLE**, **B** runs automatic sphere picking from the Camera
+View color buffer, PnP, and stores true/computed pose pairs. When **RECORDING**,
+**B** bookmarks navigation poses only. **N** / **M** step tracker timesteps.
+
+Details: [trackers_mode.md](trackers_mode.md).
+
+## Feature matching mode (Part D)
+
+**F** cycles Feature Mode (PRE/RUN). In PRE, **V** registers reference views and
+**P** maps ORB keypoints to 3D via picking. In RUN, idle **B** matches descriptors
+against the landmark DB and runs PnP. Alternate lighting applies in RUN.
+
+Details: [feature_matching_mode.md](feature_matching_mode.md).
+
+## Render pipeline
+
+Each frame (`App.render`):
+
+1. `Renderer.render_global` — left half: scene-aware orbit overview (auto-frames
+   terrain + paths), tracker spheres, recorded paths, pick markers, camera glyphs.
+2. `Renderer.render_camera_view` — right half: user 6-DOF camera, optional diff overlay.
+3. `Renderer.render_hud` — full-window labels, status bar, key hints.
+
+Viewports use `glViewport` + `glScissor`. Each frame, Global View orbit distance
+and look-at are computed from terrain bounds plus all recorded camera positions
+(`MIN_ORBIT_DISTANCE`, `GLOBAL_FOV`, azimuth/elevation in `ui/renderer.py`).
+
+## Terrain mesh
+
+`Terrain` (`core/terrain.py`) loads or synthesizes a heightmap, builds a
+triangulated grid with VBOs/IBO, and exposes `draw` (shaded) and `draw_for_picking`
+(per-face unique RGB indices). See [heightmaps.md](heightmaps.md) for file formats.
+
+## Color picking (FBO)
+
+`Picker` uses an off-screen framebuffer — not legacy `GL_SELECT`:
+
+**Manual pick (Global View):** render terrain with per-face colors; read cursor pixel.
+
+**Trackers (Camera View):** render ID-colored spheres from user camera; read full
+frame; decode IDs and compute 2D centroids.
+
+Details: [picking_pose_flow.md](picking_pose_flow.md), [trackers_mode.md](trackers_mode.md).
+
+## Pose estimation
+
+On **C**, `Picker.compute_pose` builds intrinsics `K` from viewport + FOV (60°),
+runs `cv2.solvePnPRansac` (fallback `solvePnP`), and sets `computed_camera`.
+Entering pick mode (**P**) snapshots `true_camera` for comparison.
+
+Details: [pose-estimation.md](pose-estimation.md).
+
+## Diff overlay
+
+With **T** enabled, `Renderer` compares pixel buffers from true vs estimated camera
+renders, amplifies difference by 3×, and blends over the Camera View.
+
+## OpenGL
+
+Context is OpenGL 2.1 compatibility (fixed-function pipeline, `gluLookAt`, GLUT
+bitmap fonts). FBO color picking uses extensions available in that profile.
+
+## Module map
+
+Per-file responsibilities: [modules.md](modules.md).

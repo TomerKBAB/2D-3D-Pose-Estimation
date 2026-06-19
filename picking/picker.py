@@ -1,24 +1,24 @@
 """
-Implements 3D point picking using a *color-picking* (off-screen framebuffer)
-technique and OpenCV solvePnP for pose estimation.
+Manual 2D–3D correspondence picking and OpenCV solvePnP pose estimation.
 
-Color-picking workflow
-----------------------
-1. Render the terrain into a hidden FBO where each triangle face is painted
-   with a unique RGB color encoding its index.
-2. Read the pixel under the mouse cursor.
-3. Decode the face index → centroid 3D world position.
-4. Store (2D screen point, 3D world point) correspondence.
+Manual picking workflow
+-----------------------
+1. Click Camera View → store a 2D image point (OpenCV coords).
+2. Click Global View on terrain → FBO color-pick resolves the 3D world point.
+3. Repeat until ≥4 pairs, then call ``compute_pose()``.
+
+FBO color-picking is used only for the Global View 3D click (orbit camera).
 
 Pose estimation
 ---------------
 When ≥4 correspondences exist, call ``compute_pose()``:
-  • Builds the camera intrinsics matrix from the viewport dimensions + FOV.
-  • Calls ``cv2.solvePnP`` (ITERATIVE method).
+  • Builds the camera intrinsics matrix K from viewport dimensions + FOV.
+  • Calls ``cv2.solvePnPRansac``; falls back to ``cv2.solvePnP`` (ITERATIVE).
   • Returns (rvec, tvec) and constructs an estimated Camera object.
 """
 
-import ctypes
+from collections.abc import Callable
+
 import numpy as np
 import cv2 # type: ignore
 from OpenGL.GL import *
@@ -28,12 +28,13 @@ from core.camera import Camera
 
 
 class Picker:
-    """Manages 3D picking correspondences and PnP pose estimation."""
+    """Manages manual 2D–3D correspondences and PnP pose estimation."""
 
     def __init__(self, fov_deg: float = 60.0):
         self.fov_deg  = fov_deg
         self.picks: list[dict] = []   # each: {pt2d, pt3d}
         self.trackers: list[np.ndarray] = []   # 3D positions for red pillars
+        self.pending_pt2d: np.ndarray | None = None
 
         # Pose estimation results
         self.true_camera: Camera | None    = None
@@ -91,32 +92,23 @@ class Picker:
 
     # picking
 
-    def pick(self, mouse_x: int, mouse_y: int,
-             viewport_x: int, viewport_y: int,
-             viewport_w: int, viewport_h: int,
-             terrain, camera: Camera) -> bool:
-        """
-        Attempt to pick a 3D terrain point under the mouse cursor.
-        Returns True if a point was successfully picked.
-
-        Parameters
-        ----------
-        mouse_x, mouse_y : cursor position in full-window coords
-        viewport_x, viewport_y : camera-view origin (bottom-left in GL)
-        viewport_w, viewport_h : camera-view size
-        terrain : Terrain object
-        camera  : active Camera
-        """
-        # Translate mouse to camera-viewport-local coords
+    def _pick_face_at_pixel(self, mouse_x: int, mouse_y: int,
+                            viewport_x: int, viewport_y: int,
+                            viewport_w: int, viewport_h: int,
+                            apply_view: Callable[[], None],
+                            terrain,
+                            fov_deg: float | None = None) -> int | None:
+        """Return terrain face index under cursor, or None if no hit."""
         local_x = mouse_x - viewport_x
         local_y = mouse_y - viewport_y
         if not (0 <= local_x < viewport_w and 0 <= local_y < viewport_h):
-            print("[Picker] Click was outside camera viewport.")
-            return False
+            return None
+
+        if fov_deg is None:
+            fov_deg = self.fov_deg
 
         self._ensure_fbo(viewport_w, viewport_h)
 
-        # render terrain with face-index colors
         glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
         glViewport(0, 0, viewport_w, viewport_h)
         glClearColor(1.0, 1.0, 1.0, 1.0)
@@ -124,16 +116,15 @@ class Picker:
         glDisable(GL_LIGHTING)
         glDisable(GL_TEXTURE_2D)
 
-        # projection
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
         glLoadIdentity()
         aspect = viewport_w / max(viewport_h, 1)
-        gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
+        gluPerspective(fov_deg, aspect, 0.05, 1000.0)
 
         glMatrixMode(GL_MODELVIEW)
         glPushMatrix()
-        camera.apply()
+        apply_view()
 
         terrain.draw_for_picking()
 
@@ -142,10 +133,7 @@ class Picker:
         glPopMatrix()
         glMatrixMode(GL_MODELVIEW)
 
-        # read pixel
-        # local_y is already in viewport local GL coords (0 = bottom)
-        gl_y = local_y
-        pixel = glReadPixels(local_x, gl_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE)
+        pixel = glReadPixels(local_x, local_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE)
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
 
         if isinstance(pixel, (bytes, bytearray)):
@@ -156,18 +144,118 @@ class Picker:
             except (TypeError, IndexError):
                 r, g, b, a = pixel
         if r == 255 and g == 255 and b == 255:
-            print("[Picker] No terrain under cursor.")
-            return False
+            return None
 
         face_idx = int(r) | (int(g) << 8) | (int(b) << 16)
         if face_idx >= len(terrain.indices):
             print(f"[Picker] Face index {face_idx} out of range.")
+            return None
+
+        return face_idx
+
+    def pick_world_at_pixel(self, mouse_x: int, mouse_y: int,
+                            viewport_x: int, viewport_y: int,
+                            viewport_w: int, viewport_h: int,
+                            apply_view: Callable[[], None],
+                            terrain,
+                            fov_deg: float,
+                            plane_y: float) -> np.ndarray | None:
+        """World point under cursor: terrain face center, or plane at ``plane_y``."""
+        face_idx = self._pick_face_at_pixel(
+            mouse_x, mouse_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, terrain, fov_deg=fov_deg,
+        )
+        if face_idx is not None:
+            return terrain.get_face_center(face_idx)
+
+        return self.ray_plane_hit_at_pixel(
+            mouse_x, mouse_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, fov_deg, plane_y,
+        )
+
+    def ray_plane_hit_at_pixel(self, mouse_x: int, mouse_y: int,
+                               viewport_x: int, viewport_y: int,
+                               viewport_w: int, viewport_h: int,
+                               apply_view: Callable[[], None],
+                               fov_deg: float,
+                               plane_y: float) -> np.ndarray | None:
+        """Fast ray vs horizontal plane — no terrain FBO pick."""
+        local_x = mouse_x - viewport_x
+        local_y = mouse_y - viewport_y
+        if not (0 <= local_x < viewport_w and 0 <= local_y < viewport_h):
+            return None
+
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        aspect = viewport_w / max(viewport_h, 1)
+        gluPerspective(fov_deg, aspect, 0.05, 2000.0)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        apply_view()
+
+        model = glGetDoublev(GL_MODELVIEW_MATRIX)
+        proj = glGetDoublev(GL_PROJECTION_MATRIX)
+        vp = (0, 0, viewport_w, viewport_h)
+
+        win_near = gluUnProject(
+            float(local_x), float(local_y), 0.0,
+            model, proj, vp)
+        win_far = gluUnProject(
+            float(local_x), float(local_y), 1.0,
+            model, proj, vp)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+        origin = np.array(win_near, dtype=np.float64)
+        direction = np.array(win_far, dtype=np.float64) - origin
+        dn = np.linalg.norm(direction)
+        if dn < 1e-9:
+            return None
+        direction /= dn
+
+        if abs(direction[1]) < 1e-9:
+            return None
+        t = (plane_y - origin[1]) / direction[1]
+        if t < 0:
+            return None
+        return origin + t * direction
+
+    def pick_2d(self, local_x: int, local_y: int, viewport_h: int) -> bool:
+        """Store a pending 2D point from Camera View (OpenCV image coords)."""
+        cv_y = float(viewport_h - 1 - local_y)
+        self.pending_pt2d = np.array([float(local_x), cv_y], dtype=np.float64)
+        print(f"[Picker] 2D point set ({self.pending_pt2d[0]:.0f}, "
+              f"{self.pending_pt2d[1]:.0f}) — click terrain in Global View.")
+        return True
+
+    def pick_3d(self, mouse_x: int, mouse_y: int,
+                viewport_x: int, viewport_y: int,
+                viewport_w: int, viewport_h: int,
+                apply_view: Callable[[], None],
+                terrain,
+                fov_deg: float | None = None) -> bool:
+        """Complete a correspondence using pending 2D + Global View 3D click."""
+        if self.pending_pt2d is None:
+            print("[Picker] Pick a 2D point in Camera View first.")
+            return False
+
+        face_idx = self._pick_face_at_pixel(
+            mouse_x, mouse_y,
+            viewport_x, viewport_y, viewport_w, viewport_h,
+            apply_view, terrain, fov_deg=fov_deg,
+        )
+        if face_idx is None:
+            print("[Picker] No terrain under cursor in Global View.")
             return False
 
         pt3d = terrain.get_face_center(face_idx)
-        # OpenCV solvePnP expects origin at top-left, Y down
-        cv_y = float(viewport_h - 1 - local_y)
-        pt2d = np.array([float(local_x), cv_y], dtype=np.float64)
+        pt2d = self.pending_pt2d.copy()
+        self.pending_pt2d = None
 
         self.picks.append({"pt2d": pt2d, "pt3d": pt3d.copy()})
         self.trackers.append(pt3d.copy())
@@ -176,13 +264,160 @@ class Picker:
               f"3D={pt3d.round(3)}")
         return True
 
+    @staticmethod
+    def _copy_camera(cam: Camera | None) -> Camera | None:
+        if cam is None:
+            return None
+        copy = Camera()
+        copy.set_pose(cam.get_pose())
+        return copy
+
+    def snapshot(self) -> dict:
+        """Deep-copy pick state for per-pose storage."""
+        return {
+            "picks": [
+                {"pt2d": p["pt2d"].copy(), "pt3d": p["pt3d"].copy()}
+                for p in self.picks
+            ],
+            "trackers": [t.copy() for t in self.trackers],
+            "pending_pt2d": (
+                self.pending_pt2d.copy()
+                if self.pending_pt2d is not None else None
+            ),
+            "true_camera":    self._copy_camera(self.true_camera),
+            "computed_camera": self._copy_camera(self.computed_camera),
+            "rvec": self.rvec.copy() if self.rvec is not None else None,
+            "tvec": self.tvec.copy() if self.tvec is not None else None,
+        }
+
+    def restore(self, state: dict | None, *, quiet: bool = False):
+        """Replace live pick state from a snapshot; None clears everything."""
+        if state is None:
+            self.picks.clear()
+            self.trackers.clear()
+            self.pending_pt2d = None
+            self.true_camera = None
+            self.computed_camera = None
+            self.rvec = None
+            self.tvec = None
+            if not quiet:
+                print("[Picker] Picks cleared.")
+            return
+
+        self.picks = [
+            {"pt2d": p["pt2d"].copy(), "pt3d": p["pt3d"].copy()}
+            for p in state["picks"]
+        ]
+        self.trackers = [t.copy() for t in state["trackers"]]
+        self.pending_pt2d = (
+            state["pending_pt2d"].copy()
+            if state.get("pending_pt2d") is not None else None
+        )
+        self.true_camera     = self._copy_camera(state.get("true_camera"))
+        self.computed_camera = self._copy_camera(state.get("computed_camera"))
+        self.rvec = state["rvec"].copy() if state.get("rvec") is not None else None
+        self.tvec = state["tvec"].copy() if state.get("tvec") is not None else None
+
     def clear(self):
+        self.restore(None)
+
+    def auto_pick_spheres(self, sphere_trackers, terrain,
+                          apply_view: Callable[[], None],
+                          vp_w: int, vp_h: int) -> int:
+        """
+        Render ID-colored spheres from the user camera into the FBO,
+        with terrain depth occlusion, read the color buffer, and build
+        2D–3D correspondences.
+
+        Returns the number of visible (unoccluded) spheres detected.
+        """
+        self.picks.clear()
+        self.pending_pt2d = None
+
+        self._ensure_fbo(vp_w, vp_h)
+
+        glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
+        glViewport(0, 0, vp_w, vp_h)
+        glClearColor(1.0, 1.0, 1.0, 1.0)
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        aspect = vp_w / max(vp_h, 1)
+        gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
+
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        apply_view()
+
+        glEnable(GL_DEPTH_TEST)
+        glDepthFunc(GL_LESS)
+
+        # Pass A: terrain depth-only (occluder)
+        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+        glDisable(GL_LIGHTING)
+        terrain.draw()
+        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+
+        # Pass B: ID-colored spheres (depth-tested against terrain)
+        sphere_trackers.draw_for_picking()
+
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
+        buf = glReadPixels(0, 0, vp_w, vp_h, GL_RGBA, GL_UNSIGNED_BYTE)
+        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+
+        pixels = np.frombuffer(buf, dtype=np.uint8).reshape(vp_h, vp_w, 4)
+        pixels = np.flipud(pixels)
+
+        r = pixels[:, :, 0]
+        g = pixels[:, :, 1]
+        b = pixels[:, :, 2]
+        mask = ~((r == 255) & (g == 255) & (b == 255))
+
+        if not np.any(mask):
+            print("[Picker] No tracker spheres visible in Camera View.")
+            return 0
+
+        ids_full = (
+            r.astype(np.int64)
+            + g.astype(np.int64) * 256
+            + b.astype(np.int64) * 256 * 256
+        )
+        num_spheres = len(sphere_trackers)
+
+        for sphere_id in np.unique(ids_full[mask]):
+            sid = int(sphere_id)
+            if sid < 0 or sid >= num_spheres:
+                continue
+            id_mask = mask & (ids_full == sid)
+            ys, xs = np.where(id_mask)
+            cx = float(xs.mean())
+            cv_y = float(ys.mean())
+            pt3d = sphere_trackers.positions[sid]
+            self.picks.append({
+                "pt2d": np.array([cx, cv_y], dtype=np.float64),
+                "pt3d": pt3d.copy(),
+            })
+
+        print(f"[Picker] Auto-picked {len(self.picks)} sphere(s) from color buffer.")
+        return len(self.picks)
+
+    def set_correspondences(self, correspondences: list[dict]):
+        """Replace picks from feature-matching correspondences."""
         self.picks.clear()
         self.trackers.clear()
-        self.rvec = None
-        self.tvec = None
-        self.computed_camera = None
-        print("[Picker] Picks cleared.")
+        self.pending_pt2d = None
+        for c in correspondences:
+            self.picks.append({
+                "pt2d": c["pt2d"].copy(),
+                "pt3d": c["pt3d"].copy(),
+            })
+            self.trackers.append(c["pt3d"].copy())
 
     # pose estimation
 
@@ -275,11 +510,74 @@ class Picker:
             glEnd()
             glPointSize(1.0)
 
+    def draw_2d_markers(self, win_w: int, win_h: int,
+                        vp_x: int, vp_y: int, vp_w: int, vp_h: int,
+                        *, show: bool = True):
+        """Draw crosses at 2D pick locations in Camera View."""
+        if not show:
+            return
+
+        markers: list[tuple[np.ndarray, tuple[float, float, float]]] = []
+        for p in self.picks:
+            markers.append((p["pt2d"], (0.2, 1.0, 0.2)))
+        if self.pending_pt2d is not None:
+            markers.append((self.pending_pt2d, (1.0, 0.9, 0.1)))
+
+        if not markers:
+            return
+
+        glViewport(0, 0, win_w, win_h)
+        glMatrixMode(GL_PROJECTION)
+        glPushMatrix()
+        glLoadIdentity()
+        gluOrtho2D(0, win_w, 0, win_h)
+        glMatrixMode(GL_MODELVIEW)
+        glPushMatrix()
+        glLoadIdentity()
+
+        glDisable(GL_DEPTH_TEST)
+        glDisable(GL_LIGHTING)
+        glLineWidth(2.0)
+        half_len = 8.0
+
+        for pt2d, color in markers:
+            local_x = pt2d[0]
+            local_gl_y = vp_h - 1 - pt2d[1]
+            cx = vp_x + local_x
+            cy = vp_y + local_gl_y
+            glColor3f(*color)
+            glBegin(GL_LINES)
+            glVertex2f(cx - half_len, cy)
+            glVertex2f(cx + half_len, cy)
+            glVertex2f(cx, cy - half_len)
+            glVertex2f(cx, cy + half_len)
+            glEnd()
+
+        glLineWidth(1.0)
+        glPopMatrix()
+        glMatrixMode(GL_PROJECTION)
+        glPopMatrix()
+        glMatrixMode(GL_MODELVIEW)
+
     # camera glyph helpers
 
     @staticmethod
     def draw_camera_glyph(cam: Camera, color: tuple, label: str = ""):
         """Draw a simple camera frustum glyph at the given pose."""
+        Picker._draw_camera_glyph_impl(cam, color, line_width=2.0)
+
+    @staticmethod
+    def draw_camera_glyph_from_pose(pose: dict, color: tuple,
+                                    *, line_width: float = 2.0):
+        """Draw a camera frustum glyph from a stored pose dict."""
+        cam = Camera()
+        cam.set_pose(pose)
+        Picker._draw_camera_glyph_impl(cam, color, line_width=line_width)
+
+    @staticmethod
+    def _draw_camera_glyph_impl(cam: Camera, color: tuple,
+                                *, line_width: float = 2.0):
+        """Shared frustum wireframe drawing."""
         pos = cam.position.astype(np.float32)
         fwd = (cam.forward * 0.6).astype(np.float32)
         rgt = (cam.right   * 0.3).astype(np.float32)
@@ -292,7 +590,7 @@ class Picker:
         tr    = tip + rgt + up_
 
         glColor3f(*color)
-        glLineWidth(2.0)
+        glLineWidth(line_width)
         glBegin(GL_LINES)
         for corner in [bl, br, tl, tr]:
             glVertex3fv(pos)

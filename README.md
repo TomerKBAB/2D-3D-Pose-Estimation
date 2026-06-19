@@ -1,8 +1,8 @@
-# 3D Interactive Graphics & Pose Estimation
+# 2D–3D Pose Estimation on Terrain
 
-A modular Python/OpenGL application featuring a dual-viewport split-screen
-terrain renderer with 6-DOF camera navigation, camera-path recording,
-3D point picking, and OpenCV `solvePnP` pose estimation.
+Educational Python/OpenGL desktop app: explore a 3D heightmap terrain in a
+split-screen viewer, record camera paths, pick 2D–3D correspondences on the mesh,
+and estimate camera pose with OpenCV `solvePnP` / `solvePnPRansac`.
 
 ```
 ┌─────────────────────┬─────────────────────┐
@@ -13,29 +13,43 @@ terrain renderer with 6-DOF camera navigation, camera-path recording,
 └─────────────────────┴─────────────────────┘
 ```
 
+Implementation details: [docs/](docs/).
+
 ---
 
-## Project Structure
+## Quick start
 
+**Windows (first time)** — create and activate the project virtual environment:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
-terrain3d/
-├── main.py                   Entry point & GLFW bootstrap
-│
-├── core/
-│   ├── app.py                App controller — wires all subsystems
-│   ├── camera.py             6-DOF Camera (quaternion orientation)
-│   ├── terrain.py            Heightmap → triangulated mesh (VBO/IBO)
-│   └── recorder.py           Pose recording & playback
-│
-├── picking/
-│   └── picker.py             Color-picking, trackers, solvePnP
-│
-├── ui/
-│   └── renderer.py           Dual-viewport renderer + HUD
-│
-└── utils/
-    ├── gl_helpers.py         Lighting, text, grid, sky helpers
-    └── generate_heightmap.py Standalone RAW heightmap generator
+
+**Run** (after setup):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python main.py
+```
+
+If `Activate.ps1` is blocked, allow scripts for your user account once:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
+```
+
+With a bundled heightmap:
+
+```bash
+python main.py maps/north_israel.png
+```
+
+Generate a synthetic RAW heightmap:
+
+```bash
+python utils/generate_heightmap.py heightmap.raw 256
 ```
 
 ---
@@ -43,10 +57,17 @@ terrain3d/
 ## Installation
 
 ```bash
-pip install glfw PyOpenGL PyOpenGL_accelerate opencv-python numpy
+pip install -r requirements.txt
 ```
 
-On Linux you may also need system packages for OpenGL and GLUT:
+### Platform notes
+
+**Windows** — use the project `.venv` so `python` and `pip` resolve correctly.
+Python packages from `pip` are usually enough. Use a GPU driver that supports
+OpenGL 2.1. Bitmap HUD text uses GLUT via PyOpenGL. In Cursor/VS Code, opening
+a terminal auto-activates `.venv` when `.vscode/settings.json` is present.
+
+**Linux** — you may also need system OpenGL / GLUT libraries:
 
 ```bash
 sudo apt install libgl1 freeglut3-dev   # Debian/Ubuntu
@@ -55,155 +76,183 @@ sudo dnf install mesa-libGL freeglut-devel  # Fedora
 
 ---
 
-## Running
+## Application modes
 
-```bash
-# With the built-in procedural terrain (no file needed)
-python main.py
+The app is always in one **interaction mode**. Recording is a separate
+**recorder state** that can be active while you navigate.
 
-# With a custom 8-bit RAW heightmap (square, e.g. 256×256 bytes)
-python main.py path/to/terrain.raw
 
-# Or PNG/BMP heightmap
-python main.py path/to/heightmap.png
-```
+| Mode / state  | Enter                          | Exit                 | What you can do                                                                         | Movement keys              |
+| ------------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
+| **NAVIGATE**  | Default; exit PICK with **P**  | —                    | Fly, record (**R** / **B**), enter pick (**P**)                                         | Enabled                    |
+| **RECORDING** | **R** (from navigate)          | **R** again          | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
+| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**           | **←/→** or **Page Up/Page Down** step poses; **P** to pick per pose | Disabled                   |
+| **PICK**      | **P** (works during playback too) | **P** (clears picks in navigate; preserves per-pose picks in playback) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
 
-### Generating a heightmap
 
-```bash
-python utils/generate_heightmap.py heightmap.raw 256
-```
-
-This writes a 256×256 RAW file and a PNG preview.
+In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
+do not run.
 
 ---
 
 ## Controls
 
-| Key | Action |
-|-----|--------|
-| **↑ / ↓** | Throttle ascend / descend |
-| **← / →** | Rotate camera left / right (yaw) |
-| **Page Up / Page Down** | Throttle up / down |
-| **Up / Down** | Gimbal pitch up / down |
-| **`<` / `>`** (comma/period) | Throttle descend / ascend (alternate) |
-| **A / D** (or **Q / E**) | Roll/strafe left / right |
-| **W / S** | Move forward / backward in XZ plane (Y locked) |
-| **R** | Toggle Record Mode |
-| **B** | (In Record Mode) Bookmark current pose |
-| **Ctrl+R** | Enter / exit Playback Mode |
-| **↑ / ↓** (in Playback) | Step forward / backward through poses |
-| **P** | Toggle Pick Mode — left-click terrain in Camera View |
-| **X** | Clear all picks |
-| **C** | Compute estimated pose (requires ≥4 picks) |
-| **T** | Toggle Camera-View diff overlay |
-| **O** | Toggle center crosshair (`+`) in Camera View |
-| **ESC** | Quit |
+Keys work as listed unless your mode disables movement (see table above).
+
+### Navigation (NAVIGATE and while RECORDING)
+
+
+| Key                       | Action                                               |
+| ------------------------- | ---------------------------------------------------- |
+| **W / S**                 | Move forward / backward (XZ plane; height unchanged) |
+| **A / D** or **Q / E**    | Strafe left / right                                  |
+| **← / →**                 | Yaw left / right                                     |
+| **↑ / ↓**                 | Pitch up / down                                      |
+| **Page Up / Page Down**   | Move up / down                                       |
+| `**,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
+| **Scroll** (Global View)  | Zoom toward cursor (only when hovering left 3D view) |
+| **Home**                  | Reset Global View to auto-fit                        |
+| **R**                     | Toggle recording on / off                            |
+| **B**                     | Feature capture (F+RUN) / tracker capture (idle) / bookmark (recording) |
+| **F**                     | Cycle Feature Mode: OFF → PRE → RUN → OFF |
+| **V**                     | Register reference view (Feature PRE only) |
+| **N / M**                 | Step tracker or feature timesteps |
+| **Ctrl+R**                | Enter playback (if poses exist)                      |
+| **P**                     | Toggle pick mode                                     |
+| **ESC**                   | Quit                                                 |
+
+
+### Playback (PLAYBACK mode)
+
+
+| Key                     | Action                               |
+| ----------------------- | ------------------------------------ |
+| **← / →**               | Previous / next bookmarked pose      |
+| **Page Up / Page Down** | Next / previous pose (same as ← / →) |
+| **Ctrl+R**              | Exit playback → NAVIGATE             |
+
+
+### Picking & pose (PICK mode, plus global keys)
+
+
+| Key                        | Action                                         |
+| -------------------------- | ---------------------------------------------- |
+| **P**                      | Exit pick mode → NAVIGATE (clears all picks)   |
+| **Left-click Camera View** | Set 2D image point (yellow marker)             |
+| **Left-click Global View** | Set matching 3D terrain point (completes pair) |
+| **C**                      | Compute pose from picks (needs ≥4)             |
+| **X**                      | Clear all picks                                |
+| **T**                      | Toggle true vs estimated view diff overlay     |
+| **O**                      | Toggle center crosshair in Camera View         |
+| **ESC**                    | Quit                                           |
+
 
 ---
 
-## Part A — Navigation & Recording
+## Workflows
 
-1. Fly with **W/S** forward/backward, **A/D** left/right roll-strafe, **←/→** yaw, **Page Up/Page Down** throttle, and **↑/↓** gimbal pitch (`<`/`>` are alternate throttle keys).
+### Part A — Record and play back a path
+
+1. Fly with the navigation keys above.
 2. Press **R** to start recording.
-3. Fly to interesting viewpoints and press **B** to bookmark each pose.
-4. Press **R** again to stop recording.
-5. Press **Ctrl+R** to enter Playback Mode.
-6. Use **↑ / ↓** to step through the saved poses.
+3. Move to viewpoints and press **B** to bookmark each pose.
+4. Press **R** to stop recording.
+5. Press **Ctrl+R** to enter playback.
+6. Use **←/→** or **Page Up/Page Down** to step through poses; **Ctrl+R** to exit.
 
-The Global View draws a green line and yellow markers along the recorded path.
+The Global View shows a green path line and yellow markers for bookmarks.
+
+### Part B — Pick points and estimate pose
+
+1. Fly to a clear view of the terrain.
+2. Press **P** — current camera is stored as the **true camera** for comparison.
+3. For each correspondence: left-click a feature in **Camera View** (2D), then left-click the matching point on terrain in **Global View** (3D). Repeat ≥4 times.
+4. Press **C** to run pose estimation.
+5. In the Global View, compare green (true) and orange (estimated) camera glyphs.
+6. Press **T** in pick mode (or after computing) for a pixel diff overlay in Camera View.
+
+### Part C — Trackers mode (automatic correspondences)
+
+Colored 3D spheres are placed on the terrain at startup. With recording **off**
+(`R` not active), **B** automatically picks visible spheres via the color buffer,
+runs PnP, and stores both true and computed camera poses.
+
+1. Fly to a viewpoint where several colored spheres are visible (≥4).
+2. Ensure **R** is off (recorder idle).
+3. Press **B** — true pose saved, spheres auto-picked, pose computed.
+4. Repeat from new viewpoints to build a fly-through.
+5. Press **N** / **M** to step through tracker captures; **T** for diff overlay.
+6. Global View shows green (true) and orange (computed) paths.
+
+While **recording** (`R` on), **B** bookmarks navigation poses only (Part A).
+
+See [docs/trackers_mode.md](docs/trackers_mode.md) for details.
+
+### Part D — 2D Feature Matching Mode
+
+Build a landmark map from ORB features in reference views, then estimate pose by
+descriptor matching at runtime. Press **F** to cycle Feature Mode (PRE → RUN).
+
+1. Press **F** → PRE; fly to a viewpoint → **V** (detect ORB features).
+2. Press **P** → click keypoint in **Camera View**, then 3D point in **Global View**; repeat for ≥4 landmarks across views.
+3. Press **F** or **Enter** → RUN (alternate lighting enabled).
+4. Fly to new viewpoints → **B** captures true + computed poses via matching.
+5. **N** / **M** step captures; **T** diff; Global View shows true vs computed paths.
+
+When Feature Mode is OFF, idle **B** uses tracker capture (Part C).
+
+See [docs/feature_matching_mode.md](docs/feature_matching_mode.md) for details.
+
+### Playback picks (bonus)
+
+Per-pose picking during navigation playback (not part of the PDF spec):
+
+1. Record and enter playback as in Part A.
+2. Press **P** at a bookmarked pose to pick 2D–3D correspondences for that viewpoint.
+3. Press **C** to compute pose; picks and results are stored for the current pose.
+4. Step to another pose with **←/→** — picks for the previous pose are saved and hidden; the new pose shows its own picks (empty if none yet).
+5. Step back to restore that pose's picks; add more or recompute as needed.
+6. Press **P** again to exit pick mode without clearing per-pose picks. **X** clears picks for the current pose only.
+
+See [docs/playback_picks.md](docs/playback_picks.md) for details.
 
 ---
 
-## Part B — Picking & Pose Estimation
+## Project layout
 
-### Setup
-
-Before picking, navigate to a viewpoint that clearly shows the terrain.
-Press **P** to enter Pick Mode (the current camera pose is saved as
-the **True Camera** for later comparison).
-
-### Picking (Key `P` + left-click)
-
-Click on the terrain in the **right (Camera) viewport**. The application:
-
-1. Renders the terrain into an off-screen FBO where each triangle face
-   is painted with a unique RGB color encoding its index (color-picking).
-2. Reads the pixel under the cursor and decodes the face index.
-3. Computes the face centroid as the 3D world point.
-4. Records the 2D screen position + 3D world point as a correspondence.
-5. Draws a **red pillar** at the 3D point in both viewports.
-
-Repeat until you have ≥4 picks (more = better estimation).
-
-### Compute Pose (Key `C`)
-
-Calls `cv2.solvePnPRansac` (falls back to `cv2.solvePnP`) with:
-
-- **Object points**: the 3D world coordinates of each picked face centroid.
-- **Image points**: the 2D viewport coordinates of each click.
-- **Camera matrix K**: built from viewport dimensions and FOV angle.
-
-The estimated pose is displayed:
-- **Global View**: an orange frustum glyph shows the computed camera
-  next to the green true-camera glyph.
-- **Camera View** (press **T**): a semi-transparent pixel-difference
-  overlay shows where the two views disagree (amplified 3×).
-
----
-
-## Architecture Notes
-
-### Camera (`core/camera.py`)
-
-Orientation is stored as a unit quaternion `[x, y, z, w]` to avoid
-gimbal lock. All rotations are composed via Hamilton product.
-`gluLookAt` is used to load the view matrix into the GL stack.
-
-The camera exposes:
-- `get_pose()` / `set_pose()` — for recording / playback.
-- `get_rotation_vector()` / `get_translation_vector()` — for OpenCV.
-- `set_from_rvec_tvec()` — reconstructs pose from `solvePnP` output.
-
-### Terrain (`core/terrain.py`)
-
-The heightmap is converted to a triangulated grid using efficient NumPy
-broadcasting. VBOs are used for vertices, normals, and colors; an IBO
-stores triangle indices. Per-vertex normals are computed by accumulating
-face cross-products with `np.add.at`.
-
-For color-picking, each face is drawn individually with a unique
-`glColor3f(r, g, b)` encoding its index into 24 bits.
-
-### Picking (`picking/picker.py`)
-
-Uses a **color-picking framebuffer object (FBO)**:
-
-1. A texture-backed FBO is created at Camera View resolution.
-2. The terrain is rendered into it with per-face unique colors.
-3. `glReadPixels` reads the pixel under the cursor.
-4. The RGB triple is decoded back to a face index.
-
-This avoids the deprecated `GL_SELECT` pipeline and works on all
-modern OpenGL implementations.
-
-### Renderer (`ui/renderer.py`)
-
-`render_global()` and `render_camera_view()` each call `glViewport` +
-`glScissor` to restrict rendering to their half of the window. The HUD
-is rendered last in a full-window orthographic pass.
-
-The diff overlay grabs pixel buffers from both true and computed camera
-renders, computes `|true - computed|`, amplifies by 3×, uploads as a
-texture, and blends it over the Camera View.
+```
+2D-3D-Pose-Estimation/
+├── main.py                 Entry point (GLFW + main loop)
+├── requirements.txt
+├── maps/                   Sample PNG heightmaps
+├── core/
+│   ├── app.py              Modes, input routing, render loop
+│   ├── camera.py           6-DOF camera (quaternion)
+│   ├── terrain.py          Heightmap → mesh (VBO/IBO)
+│   ├── recorder.py         Pose bookmarks & playback
+│   ├── feature_map.py      ORB landmark database (Part D)
+│   └── sphere_trackers.py  ID-colored 3D tracker spheres
+├── picking/
+│   ├── picker.py           Color-picking FBO + solvePnP
+│   └── feature_matcher.py  ORB detect/match helpers
+├── ui/
+│   └── renderer.py         Dual viewports + HUD
+└── utils/
+    ├── gl_helpers.py       Lighting, grid, text, sky
+    └── generate_heightmap.py
+```
 
 ---
 
 ## Dependencies
 
-| Package | Purpose |
-|---------|---------|
-| `glfw` | Window creation & event loop |
-| `PyOpenGL` | OpenGL bindings (including GLUT for bitmap text) |
-| `opencv-python` | `solvePnP`, image I/O |
-| `numpy` | Mesh construction, matrix math, pixel buffers |
+
+| Package         | Purpose                            |
+| --------------- | ---------------------------------- |
+| `glfw`          | Window and input                   |
+| `PyOpenGL`      | OpenGL bindings (GLUT bitmap text) |
+| `opencv-python` | `solvePnP`, heightmap I/O          |
+| `numpy`         | Mesh math, buffers                 |
+
+
+See [requirements.txt](requirements.txt) for pinned minimum versions.
