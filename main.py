@@ -45,6 +45,8 @@ def main():
     glfw.swap_interval(1)            # vsync
 
     app = App(window, width, height)
+    fb_w, fb_h = glfw.get_framebuffer_size(window)
+    app.on_resize(window, fb_w, fb_h)
 
     # register callbacks
     glfw.set_framebuffer_size_callback(window, app.on_resize)

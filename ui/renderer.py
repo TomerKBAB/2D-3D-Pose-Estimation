@@ -29,6 +29,7 @@ from utils.gl_helpers import (
     draw_sky_gradient,
     draw_text_2d, draw_viewport_border,
     draw_hud_background, draw_hud_chip, text_width,
+    draw_hud_circle_button, draw_crosshair_target_icon,
     GLUT_BITMAP_HELVETICA_18,
     GLUT_BITMAP_HELVETICA_12,
 )
@@ -51,6 +52,8 @@ class Renderer:
     TOP_HUD_HEIGHT     = 96
     MIN_ZOOM_DISTANCE  = 3.0
     ZOOM_FACTOR        = 1.1
+    DRONE_BTN_RADIUS   = 14
+    DRONE_BTN_MARGIN   = 10
 
     def __init__(self, win_w: int, win_h: int):
         self.win_w = win_w
@@ -69,6 +72,10 @@ class Renderer:
         self._orbit_elevation = self.ORBIT_ELEVATION
         self._orbit_user_locked = False
         self._orbit_max_distance = self.MIN_ORBIT_DISTANCE
+
+        self._global_drone_mode = False
+        self._drone_dolly_offset = 0.0
+        self._drone_snap_pose: dict | None = None
 
         self._global_camera = self._default_orbit_camera()
 
@@ -138,6 +145,9 @@ class Renderer:
         center, distance, max_dist = self._compute_auto_fit(
             terrain, recorder, camera)
         self._orbit_max_distance = max_dist
+        if self._global_drone_mode:
+            self._orbit_user_locked = True
+            return
         if not self._orbit_user_locked:
             self._orbit_center = center
             self._orbit_distance = distance
@@ -145,6 +155,7 @@ class Renderer:
 
     def reset_global_view(self, terrain, recorder, camera: Camera):
         """Restore auto-framed Global View (Home key)."""
+        self.exit_global_drone_mode()
         self._orbit_user_locked = False
         center, distance, max_dist = self._compute_auto_fit(
             terrain, recorder, camera)
@@ -152,6 +163,76 @@ class Renderer:
         self._orbit_distance = distance
         self._orbit_max_distance = max_dist
         self._rebuild_global_camera()
+
+    @staticmethod
+    def _pose_changed(a: dict, b: dict,
+                      pos_eps: float = 1e-4, quat_eps: float = 1e-3) -> bool:
+        if np.linalg.norm(a["position"] - b["position"]) > pos_eps:
+            return True
+        dot = abs(float(np.dot(a["orientation"], b["orientation"])))
+        return dot < 1.0 - quat_eps
+
+    def enter_global_drone_mode(self, camera: Camera):
+        """Snap Global View to the current drone angle."""
+        self._global_drone_mode = True
+        self._drone_dolly_offset = 0.0
+        self._drone_snap_pose = camera.get_pose()
+        self._orbit_user_locked = True
+        self.sync_global_camera_from_drone(camera)
+
+    def exit_global_drone_mode(self):
+        """Return Global View to the fixed orbit camera."""
+        if not self._global_drone_mode:
+            return
+        self._global_drone_mode = False
+        self._drone_dolly_offset = 0.0
+        self._drone_snap_pose = None
+        self._rebuild_global_camera()
+
+    def toggle_global_drone_mode(self, camera: Camera):
+        """Toggle Global View between orbit overview and drone-angle snap."""
+        if self._global_drone_mode:
+            self.exit_global_drone_mode()
+        else:
+            self.enter_global_drone_mode(camera)
+
+    def check_exit_drone_on_move(self, camera: Camera) -> bool:
+        """Leave drone-angle mode when the true camera moves. Returns True if exited."""
+        if not self._global_drone_mode or self._drone_snap_pose is None:
+            return False
+        if self._pose_changed(self._drone_snap_pose, camera.get_pose()):
+            self.exit_global_drone_mode()
+            return True
+        return False
+
+    @property
+    def global_drone_mode(self) -> bool:
+        return self._global_drone_mode
+
+    def sync_global_camera_from_drone(self, camera: Camera):
+        """Mirror the true camera into the Global View display camera."""
+        cam = Camera(position=camera.position.copy())
+        cam._orientation = camera._orientation.copy()
+        cam._use_look_at = False
+        if abs(self._drone_dolly_offset) > 1e-9:
+            cam.position = cam.position + cam.forward * self._drone_dolly_offset
+        self._global_camera = cam
+
+    def _drone_button_layout(self) -> tuple[float, float, float]:
+        """Return (center_x, center_y, radius) in GL screen pixels."""
+        w, h = self.win_w, self.win_h
+        r = self.DRONE_BTN_RADIUS
+        cx = w // 2 - self.DRONE_BTN_MARGIN - r
+        title_y = h - self.TOP_HUD_HEIGHT - 14
+        cy = title_y + 9
+        return cx, cy, r
+
+    def hit_test_drone_button(self, gl_mx: int, gl_my: int) -> bool:
+        """True if (gl_mx, gl_my) is inside the drone-angle HUD button."""
+        cx, cy, r = self._drone_button_layout()
+        dx = gl_mx - cx
+        dy = gl_my - cy
+        return dx * dx + dy * dy <= r * r
 
     def cursor_in_global_3d(self, gl_mx: int, gl_my: int) -> bool:
         """True if cursor is over Global View 3D area (below top HUD bar)."""
@@ -173,23 +254,29 @@ class Renderer:
         nx = (local_x / gvw) * 2.0 - 1.0
         ny = (local_y / gvh) * 2.0 - 1.0
 
-        self._rebuild_global_camera()
-        cam_pos = self._global_camera.position
-        center = self._orbit_center
-        forward = center - cam_pos
-        fn = float(np.linalg.norm(forward))
-        if fn < 1e-9:
-            return None
-        forward /= fn
-
-        world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
-        right = np.cross(forward, world_up)
-        rn = float(np.linalg.norm(right))
-        if rn < 1e-9:
-            right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+        if self._global_drone_mode:
+            cam_pos = self._global_camera.position
+            forward = self._global_camera.forward
+            right = self._global_camera.right
+            up = self._global_camera.up
         else:
-            right /= rn
-        up = np.cross(right, forward)
+            self._rebuild_global_camera()
+            cam_pos = self._global_camera.position
+            center = self._orbit_center
+            forward = center - cam_pos
+            fn = float(np.linalg.norm(forward))
+            if fn < 1e-9:
+                return None
+            forward /= fn
+
+            world_up = np.array([0.0, 1.0, 0.0], dtype=np.float64)
+            right = np.cross(forward, world_up)
+            rn = float(np.linalg.norm(right))
+            if rn < 1e-9:
+                right = np.array([1.0, 0.0, 0.0], dtype=np.float64)
+            else:
+                right /= rn
+            up = np.cross(right, forward)
 
         half_fov = math.radians(self.GLOBAL_FOV / 2.0)
         aspect = gvw / max(gvh, 1)
@@ -213,12 +300,18 @@ class Renderer:
             return None
         return origin + t * direction
 
-    def zoom_global_at(self, gl_mx: int, gl_my: int, scroll_dy: float):
+    def zoom_global_at(self, gl_mx: int, gl_my: int, scroll_dy: float,
+                       camera: Camera | None = None):
         """Scroll zoom toward the point under the cursor (fast plane ray)."""
         if not self.cursor_in_global_3d(gl_mx, gl_my):
             return
         if scroll_dy == 0:
             return
+
+        if self._global_drone_mode:
+            if camera is None:
+                return
+            self.sync_global_camera_from_drone(camera)
 
         ray = self._global_ray_at_pixel(gl_mx, gl_my)
         if ray is None:
@@ -229,8 +322,27 @@ class Renderer:
         if hit is None:
             return
 
-        old_dist = self._orbit_distance
         scale = self.ZOOM_FACTOR ** (-scroll_dy)
+
+        if self._global_drone_mode:
+            if camera is None:
+                return
+            display_pos = self._global_camera.position.copy()
+            frac = 1.0 - scale
+            new_display = display_pos + frac * (hit - display_pos)
+            base_pos = camera.position.astype(np.float64)
+            fwd = self._global_camera.forward
+            new_offset = float(np.dot(new_display - base_pos, fwd))
+            max_dolly = self._orbit_max_distance
+            new_offset = max(-max_dolly, min(max_dolly, new_offset))
+            if abs(new_offset - self._drone_dolly_offset) < 1e-6:
+                return
+            self._drone_dolly_offset = new_offset
+            self._orbit_user_locked = True
+            self.sync_global_camera_from_drone(camera)
+            return
+
+        old_dist = self._orbit_distance
         new_dist = max(
             self.MIN_ZOOM_DISTANCE,
             min(self._orbit_max_distance, old_dist * scale),
@@ -292,6 +404,8 @@ class Renderer:
                       sphere_trackers=None):
         """Render the Global View (left viewport)."""
         self._update_global_orbit(terrain, recorder, camera)
+        if self._global_drone_mode:
+            self.sync_global_camera_from_drone(camera)
 
         x, y, w, h = self.global_viewport
         glViewport(x, y, w, h)
@@ -599,7 +713,7 @@ class Renderer:
         groups = [
             ("navigate", "Navigate",
              "WASD move  arrows rotate  ,/. up/down  "
-             "scroll zoom  Home reset"),
+             "scroll zoom  Home reset  drone btn"),
             ("record", "Record",
              "R record  Ctrl+R playback  B capture"),
             ("pick", "Pick",
@@ -652,6 +766,11 @@ class Renderer:
                     (0.9, 0.9, 0.5), title_font)
 
         self._draw_key_groups(state_info, w, h)
+
+        btn_cx, btn_cy, btn_r = self._drone_button_layout()
+        draw_hud_circle_button(btn_cx, btn_cy, btn_r,
+                             active=self._global_drone_mode)
+        draw_crosshair_target_icon(btn_cx, btn_cy, btn_r)
 
         # Centre divider
         glColor3f(0.5, 0.5, 0.5)

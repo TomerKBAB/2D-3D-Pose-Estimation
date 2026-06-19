@@ -10,6 +10,7 @@ Convenience wrappers around OpenGL setup calls:
 from OpenGL.GL import *
 from OpenGL.GLU import *
 from OpenGL.GLUT import *
+import math
 import numpy as np
 
 
@@ -212,6 +213,87 @@ def draw_hud_background(x: int, y: int, w: int, h: int,
 def draw_hud_chip(x: int, y: int, w: int, h: int, alpha: float = 0.2):
     """Semi-transparent chip behind a HUD key-group label."""
     draw_hud_background(x, y, w, h, alpha)
+
+
+def _draw_filled_circle(cx: float, cy: float, radius: float, segments: int = 32):
+    """Filled circle via triangle fan (screen-space HUD coords)."""
+    glBegin(GL_TRIANGLE_FAN)
+    glVertex2f(cx, cy)
+    for i in range(segments + 1):
+        angle = 2.0 * math.pi * i / segments
+        glVertex2f(cx + radius * math.cos(angle),
+                   cy + radius * math.sin(angle))
+    glEnd()
+
+
+def draw_hud_circle_button(cx: float, cy: float, radius: float,
+                           active: bool = False):
+    """Circular HUD button: dark charcoal fill, subtle shadow, optional active ring."""
+    glEnable(GL_BLEND)
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)
+    glDisable(GL_TEXTURE_2D)
+
+    # Soft outer shadow
+    glColor4f(0.0, 0.0, 0.0, 0.35)
+    _draw_filled_circle(cx, cy - 1.0, radius + 1.5)
+
+    # Button body (~#1E1F26)
+    glColor4f(0.118, 0.122, 0.149, 1.0)
+    _draw_filled_circle(cx, cy, radius)
+
+    if active:
+        glColor4f(0.75, 0.78, 0.55, 0.9)
+        glLineWidth(1.5)
+        glBegin(GL_LINE_LOOP)
+        for i in range(33):
+            angle = 2.0 * math.pi * i / 32
+            glVertex2f(cx + (radius + 1.5) * math.cos(angle),
+                       cy + (radius + 1.5) * math.sin(angle))
+        glEnd()
+        glLineWidth(1.0)
+
+    glDisable(GL_BLEND)
+
+
+def draw_crosshair_target_icon(cx: float, cy: float, radius: float):
+    """White target/crosshair icon for the drone-angle HUD button."""
+    icon_r = radius * 0.48
+    tick_len = icon_r * 0.38
+    gap = math.radians(14)
+
+    glColor3f(1.0, 1.0, 1.0)
+    glLineWidth(1.5)
+
+    # Circle outline with gaps at N/E/S/W
+    segments = 64
+    glBegin(GL_LINES)
+    for i in range(segments):
+        a0 = 2.0 * math.pi * i / segments
+        a1 = 2.0 * math.pi * (i + 1) / segments
+        mid = (a0 + a1) * 0.5
+        skip = False
+        for card in (0, math.pi * 0.5, math.pi, math.pi * 1.5):
+            diff = abs((mid - card + math.pi) % (2 * math.pi) - math.pi)
+            if diff < gap:
+                skip = True
+                break
+        if skip:
+            continue
+        glVertex2f(cx + icon_r * math.cos(a0), cy + icon_r * math.sin(a0))
+        glVertex2f(cx + icon_r * math.cos(a1), cy + icon_r * math.sin(a1))
+    glEnd()
+
+    # Cardinal tick marks pointing inward
+    glBegin(GL_LINES)
+    for angle in (math.pi * 0.5, 0, -math.pi * 0.5, math.pi):
+        ox = cx + icon_r * math.cos(angle)
+        oy = cy + icon_r * math.sin(angle)
+        ix = cx + (icon_r - tick_len) * math.cos(angle)
+        iy = cy + (icon_r - tick_len) * math.sin(angle)
+        glVertex2f(ox, oy)
+        glVertex2f(ix, iy)
+    glEnd()
+    glLineWidth(1.0)
 
 
 def text_width(text: str, font=None) -> int:
