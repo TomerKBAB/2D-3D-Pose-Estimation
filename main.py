@@ -11,8 +11,9 @@ Controls (summary; see README.md for full mode tables)
 Navigate: W/S forward-back, A/D or Q/E strafe, arrows yaw/pitch,
           Page Up/Down or ,/. vertical, scroll zoom Global View,
           Home reset Global View,
-          R record, B capture (idle) / bookmark (recording), F feature mode,
-          V ref view (feature PRE), N/M step captures, Ctrl+R playback
+          R record, I trackers mode, F feature mode,
+          V ref view (feature PRE), Ctrl+R playback
+Trackers: I off, B capture, N/M step captures, T diff overlay
 Playback: Left/Right or Page Up/Down step poses; Ctrl+R exit
 Pick:     P toggle; click Camera View (2D) then Global View (3D);
           C compute pose (≥4 pairs); X clear, T diff overlay, O crosshair
@@ -50,6 +51,13 @@ def main():
 
     # register callbacks
     glfw.set_framebuffer_size_callback(window, app.on_resize)
+
+    def on_window_resize(win, w, h):
+        fb_w, fb_h = glfw.get_framebuffer_size(win)
+        if fb_w > 0 and fb_h > 0:
+            app.on_resize(win, fb_w, fb_h)
+
+    glfw.set_window_size_callback(window, on_window_resize)
     glfw.set_key_callback(window, app.on_key)
     glfw.set_mouse_button_callback(window, app.on_mouse_button)
     glfw.set_scroll_callback(window, app.on_scroll)

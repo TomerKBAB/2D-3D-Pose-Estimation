@@ -12,15 +12,18 @@ of terrain mesh vertices. Each sphere has:
 - A **unique ID color** for FBO picking (`encode_id` / `decode_id` in
   [core/sphere_trackers.py](../core/sphere_trackers.py)).
 
-No separate mode toggle is required. **B** behavior depends on recorder state:
+Press **I** from Navigate mode (recorder idle, Feature Mode off) to toggle
+Trackers mode on and off. While in Trackers mode, **B** runs automatic sphere
+picking from the Camera View color buffer, PnP, and stores true/computed pose
+pairs. **N** / **M** step tracker timesteps.
 
-| Recorder state | **B** action |
-| -------------- | ------------ |
-| **IDLE** (R off) | Tracker capture: true pose + auto-pick + PnP + computed pose |
-| **RECORDING** (R on) | Navigation bookmark (Part A) |
+| Recorder state | **B** action (in Trackers mode) |
+| -------------- | ------------------------------- |
+| **IDLE** | Tracker capture: true pose + auto-pick + PnP + computed pose |
+| **RECORDING** | Navigation bookmark (Part A) — entering recording exits Trackers |
 | **PLAYBACK** | Ignored |
 
-## Capture flow (B while idle)
+## Capture flow (B in Trackers mode)
 
 ```mermaid
 sequenceDiagram
@@ -59,7 +62,9 @@ Press **N** / **M** to step a saved capture — markers reappear for that step.
 
 ## Global View
 
-`Recorder.draw_tracker_paths()` draws a PDF-style fly-through:
+While Trackers mode is active, `Recorder.draw_tracker_paths()` draws a
+PDF-style fly-through (hidden when you exit Trackers mode; data is kept in memory
+and redrawn when you re-enter):
 
 - Green / orange polylines — true and computed camera paths.
 - Small waypoint spheres at each capture.

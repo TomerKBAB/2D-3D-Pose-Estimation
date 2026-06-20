@@ -32,21 +32,21 @@ flowchart TB
 
 ## Application modes
 
-`App.mode` is one of `NAVIGATE`, `PLAYBACK`, or `PICK` (`core/app.py`).
+`App.mode` is one of `NAVIGATE`, `TRACKERS`, `PLAYBACK`, or `PICK` (`core/app.py`).
 
 `Recorder.state` is separate: `IDLE`, `RECORDING`, or `PLAYBACK`. You can record
 while navigating; playback sets `App.mode` to `PLAYBACK` and loads bookmarked poses
 into the user camera.
 
-Movement via held keys (`_handle_held_keys`) runs only in `NAVIGATE` (recording
-does not change `App.mode`).
+Movement via held keys (`_handle_held_keys`) runs in `NAVIGATE` and `TRACKERS`
+(recording does not change `App.mode`).
 
-## Trackers mode (recorder-gated)
+## Trackers mode
 
-Colored 3D spheres (`SphereTrackers`) are placed at startup. When
-`Recorder.state` is **IDLE**, **B** runs automatic sphere picking from the Camera
-View color buffer, PnP, and stores true/computed pose pairs. When **RECORDING**,
-**B** bookmarks navigation poses only. **N** / **M** step tracker timesteps.
+Press **I** from Navigate (recorder idle, Feature off) to enter `TRACKERS`.
+**B** runs automatic sphere picking from the Camera View color buffer, PnP, and
+stores true/computed pose pairs. **N** / **M** step tracker timesteps. **I** exits
+back to Navigate; pick, playback, recording, and Feature mode also auto-exit.
 
 Details: [trackers_mode.md](trackers_mode.md).
 

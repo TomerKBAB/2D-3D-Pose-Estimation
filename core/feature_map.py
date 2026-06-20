@@ -204,14 +204,20 @@ class FeatureMap:
         view = self.active_view
         picker.picks.clear()
         picker.trackers.clear()
-        picker.pending_pt2d = None
+        picker.clear_pending_pt2d()
         if view is None:
             return
         for lm in view.picks:
-            picker.picks.append({
+            pick = {
                 "pt2d": _landmark_display_pt2d(lm, view, vp_w, vp_h),
                 "pt3d": lm.pt3d.copy(),
-            })
+            }
+            if lm.kp_uv is not None:
+                pick["pt2d_uv"] = lm.kp_uv.copy()
+            elif view.viewport_w > 0 and view.viewport_h > 0:
+                pick["pt2d_uv"] = lm.kp_pt2d / np.array(
+                    [view.viewport_w, view.viewport_h], dtype=np.float64)
+            picker.picks.append(pick)
             picker.trackers.append(lm.pt3d.copy())
 
     def landmarks_for_view(self, index: int) -> list[Landmark]:

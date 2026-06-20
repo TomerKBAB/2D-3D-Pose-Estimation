@@ -84,7 +84,8 @@ The app is always in one **interaction mode**. Recording is a separate
 
 | Mode / state  | Enter                          | Exit                 | What you can do                                                                         | Movement keys              |
 | ------------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
-| **NAVIGATE**  | Default; exit PICK with **P**  | —                    | Fly, record (**R** / **B**), enter pick (**P**)                                         | Enabled                    |
+| **NAVIGATE**  | Default; exit PICK with **P**  | —                    | Fly, record (**R** / **B**), enter pick (**P**), enter trackers (**I**)                 | Enabled                    |
+| **TRACKERS**  | **I** (from navigate, idle)    | **I**                | **B** capture, **N** / **M** step, **T** diff                                           | Enabled                    |
 | **RECORDING** | **R** (from navigate)          | **R** again          | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
 | **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**           | **←/→** or **Page Up/Page Down** step poses; **P** to pick per pose | Disabled                   |
 | **PICK**      | **P** (works during playback too) | **P** (clears picks in navigate; preserves per-pose picks in playback) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
@@ -114,12 +115,31 @@ Keys work as listed unless your mode disables movement (see table above).
 | **Home**                  | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
 | **Drone btn** (Global HUD)| Snap Global View to drone angle; returns to orbit when drone moves |
 | **R**                     | Toggle recording on / off                            |
-| **B**                     | Feature capture (F+RUN) / tracker capture (idle) / bookmark (recording) |
+| **B**                     | Bookmark pose while recording; feature capture (F+RUN) |
+| **I**                     | Toggle Trackers mode (from Navigate, recorder idle)  |
 | **F**                     | Cycle Feature Mode: OFF → PRE → RUN → OFF |
 | **V**                     | Register reference view (Feature PRE only) |
-| **N / M**                 | Step tracker or feature timesteps |
+| **N / M**                 | Step feature timesteps (Feature PRE/RUN) |
 | **Ctrl+R**                | Enter playback (if poses exist)                      |
 | **P**                     | Toggle pick mode                                     |
+| **ESC**                   | Quit                                                 |
+
+
+### Trackers (TRACKERS mode)
+
+
+| Key                       | Action                                               |
+| ------------------------- | ---------------------------------------------------- |
+| **W / S**                 | Move forward / backward                              |
+| **A / D** or **Q / E**    | Strafe left / right                                  |
+| **← / →**                 | Yaw left / right                                     |
+| **↑ / ↓**                 | Pitch up / down                                      |
+| **Page Up / Page Down**   | Move up / down                                       |
+| `**,` / `.`**             | Move down / up (alternate)                           |
+| **B**                     | Auto-pick spheres + PnP capture                      |
+| **N / M**                 | Step tracker captures forward / back                 |
+| **T**                     | Toggle true vs estimated view diff overlay           |
+| **I**                     | Exit Trackers mode → NAVIGATE                        |
 | **ESC**                   | Quit                                                 |
 
 
@@ -175,18 +195,20 @@ The Global View shows a green path line and yellow markers for bookmarks.
 
 ### Part C — Trackers mode (automatic correspondences)
 
-Colored 3D spheres are placed on the terrain at startup. With recording **off**
-(`R` not active), **B** automatically picks visible spheres via the color buffer,
-runs PnP, and stores both true and computed camera poses.
+Colored 3D spheres are placed on the terrain at startup. Press **I** from
+Navigate mode (recorder idle, Feature Mode off) to enter Trackers mode. **B**
+automatically picks visible spheres via the color buffer, runs PnP, and stores
+both true and computed camera poses.
 
 1. Fly to a viewpoint where several colored spheres are visible (≥4).
-2. Ensure **R** is off (recorder idle).
+2. Press **I** to enter Trackers mode.
 3. Press **B** — true pose saved, spheres auto-picked, pose computed.
 4. Repeat from new viewpoints to build a fly-through.
 5. Press **N** / **M** to step through tracker captures; **T** for diff overlay.
-6. Global View shows green (true) and orange (computed) paths.
+6. Press **I** to exit; Global View shows green (true) and orange (computed) paths.
 
 While **recording** (`R` on), **B** bookmarks navigation poses only (Part A).
+Entering recording, playback, pick, or Feature mode exits Trackers automatically.
 
 See [docs/trackers_mode.md](docs/trackers_mode.md) for details.
 
@@ -200,8 +222,6 @@ descriptor matching at runtime. Press **F** to cycle Feature Mode (PRE → RUN).
 3. Press **F** or **Enter** → RUN (alternate lighting enabled).
 4. Fly to new viewpoints → **B** captures true + computed poses via matching.
 5. **N** / **M** step captures; **T** diff; Global View shows true vs computed paths.
-
-When Feature Mode is OFF, idle **B** uses tracker capture (Part C).
 
 See [docs/feature_matching_mode.md](docs/feature_matching_mode.md) for details.
 

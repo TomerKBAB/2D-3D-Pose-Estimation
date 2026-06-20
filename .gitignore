@@ -19,3 +19,5 @@ Thumbs.db
 
 # --- Large Data / Assets (Optional) ---
 # *.raw
+
+data/
