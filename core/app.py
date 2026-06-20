@@ -55,10 +55,10 @@ class App:
         self.mode   = AppMode.NAVIGATE
 
         # Heightmap path from environment (set by main.py CLI arg)
-        hmap_path = os.environ.get("HEIGHTMAP_PATH", None)
+        self._heightmap_path = os.environ.get("HEIGHTMAP_PATH", None)
 
         # subsystems
-        self.terrain  = Terrain(heightmap_path=hmap_path)
+        self.terrain  = Terrain(heightmap_path=self._heightmap_path)
         self.camera   = Camera(position=np.array([0.0, 4.0, 8.0]))
         self.recorder = Recorder()
         self.picker   = Picker(fov_deg=Renderer.FOV)
@@ -67,6 +67,7 @@ class App:
         self.feature_map = FeatureMap()
 
         self._feature_phase = FeaturePhase.OFF
+        self._feature_resumed = False
 
         # Initial GL state
         glClearColor(0.12, 0.14, 0.18, 1.0)
@@ -81,6 +82,9 @@ class App:
 
         # Show 2D plus-markers after capture until user moves
         self._show_tracker_markers: bool = False
+
+        # Feature RUN: N/M stepped into a saved capture (pose review)
+        self._feature_reviewing: bool = False
 
         # Accumulated Global View scroll (applied once per frame in update)
         self._scroll_pending: float = 0.0
@@ -191,7 +195,9 @@ class App:
         elif key == glfw.KEY_N:
             if self.recorder.state != RecorderState.PLAYBACK:
                 stepped = False
-                if (self._feature_phase == FeaturePhase.RUN
+                if self._feature_phase == FeaturePhase.PRE:
+                    stepped = self._step_feature_view(+1)
+                elif (self._feature_phase == FeaturePhase.RUN
                         and self.recorder.feature_true_poses):
                     stepped = self.recorder.step_feature_forward(
                         self.camera, self.picker)
@@ -199,12 +205,17 @@ class App:
                     stepped = self.recorder.step_tracker_forward(
                         self.camera, self.picker)
                 if stepped:
-                    self._show_tracker_markers = True
+                    if self._feature_phase == FeaturePhase.RUN:
+                        self._feature_reviewing = True
+                    elif self._feature_phase != FeaturePhase.PRE:
+                        self._show_tracker_markers = True
 
         elif key == glfw.KEY_M:
             if self.recorder.state != RecorderState.PLAYBACK:
                 stepped = False
-                if (self._feature_phase == FeaturePhase.RUN
+                if self._feature_phase == FeaturePhase.PRE:
+                    stepped = self._step_feature_view(-1)
+                elif (self._feature_phase == FeaturePhase.RUN
                         and self.recorder.feature_true_poses):
                     stepped = self.recorder.step_feature_backward(
                         self.camera, self.picker)
@@ -212,7 +223,10 @@ class App:
                     stepped = self.recorder.step_tracker_backward(
                         self.camera, self.picker)
                 if stepped:
-                    self._show_tracker_markers = True
+                    if self._feature_phase == FeaturePhase.RUN:
+                        self._feature_reviewing = True
+                    elif self._feature_phase != FeaturePhase.PRE:
+                        self._show_tracker_markers = True
 
         elif key == glfw.KEY_P:
             if self.mode == AppMode.PICK:
@@ -280,11 +294,20 @@ class App:
     def _cycle_feature_phase(self):
         if self._feature_phase == FeaturePhase.OFF:
             self._feature_phase = FeaturePhase.PRE
-            print("[App] Feature Mode PRE — V: register view, P: map landmarks.")
+            self._feature_resumed = False
+            self._load_feature_db_on_pre()
+            print("[App] Feature Mode PRE — V: register view, P: map landmarks, "
+                  "N/M: step saved views.")
         elif self._feature_phase == FeaturePhase.PRE:
             if not self._enter_feature_run():
                 print("[App] Staying in PRE — register ≥4 landmarks first.")
         else:
+            self._save_feature_db()
+            self.picker.picks.clear()
+            self.picker.trackers.clear()
+            self.picker.pending_pt2d = None
+            self._show_tracker_markers = False
+            self.feature_map.clear_pending()
             self._feature_phase = FeaturePhase.OFF
             print("[App] Feature Mode OFF.")
 
@@ -292,13 +315,101 @@ class App:
         if self.feature_map.landmark_count < 4:
             print(f"[App] Need ≥4 landmarks, have {self.feature_map.landmark_count}.")
             return False
+        self._save_feature_db()
         self._feature_phase = FeaturePhase.RUN
         print("[App] Feature Mode RUN — alternate lighting ON; B: capture pose.")
         return True
 
+    def _terrain_meta(self) -> dict:
+        return {
+            "width": self.terrain.width,
+            "depth": self.terrain.depth,
+            "scale_xz": self.terrain.scale_xz,
+            "scale_y": self.terrain.scale_y,
+        }
+
+    def _feature_db_path(self) -> str:
+        hmap = self.terrain.heightmap_path
+        if hmap:
+            map_id = os.path.splitext(os.path.basename(hmap))[0]
+        else:
+            map_id = "synthetic"
+        return os.path.join("data", "feature_maps", f"{map_id}.json")
+
+    def _save_feature_db(self):
+        if self._feature_phase == FeaturePhase.OFF:
+            return
+        self.feature_map.save_to_json(
+            self._feature_db_path(),
+            self._terrain_meta(),
+            self.terrain.heightmap_path,
+        )
+
+    def _load_feature_db_on_pre(self):
+        path = self._feature_db_path()
+        if not self.feature_map.load_from_json(path, self._terrain_meta()):
+            return
+
+        self._feature_resumed = True
+        pose = self.camera.get_pose()
+        matched = self.feature_map.find_view_at_pose(pose)
+        if matched is not None:
+            self.feature_map.activate_view(matched.view_index)
+            _, _, vp_w, vp_h = self.renderer.camera_viewport
+            self.feature_map.sync_picks_to_picker(
+                self.picker, vp_w=vp_w, vp_h=vp_h)
+            self._show_tracker_markers = True
+        elif self.feature_map.active_view_index >= 0:
+            self.feature_map.activate_view(self.feature_map.active_view_index)
+
+    def _open_feature_view(self, index: int) -> bool:
+        """Move camera to reference view index, recompute ORB, show saved picks."""
+        views = self.feature_map.reference_views
+        if not views:
+            print("[App] No saved reference views — press V to register one.")
+            return False
+        if index < 0 or index >= len(views):
+            return False
+        view = views[index]
+        self.camera.set_pose(view.pose)
+        vp_x, vp_y, vp_w, vp_h = self.renderer.camera_viewport
+        rgb = self.renderer.grab_camera_view(
+            self.terrain, self.camera,
+            vp_x, vp_y, vp_w, vp_h,
+            sphere_trackers=self.sphere_trackers,
+            use_alt_lighting=False,
+        )
+        self.feature_map.register_view(view.pose, rgb, vp_w=vp_w, vp_h=vp_h)
+        self.feature_map.sync_picks_to_picker(
+            self.picker, vp_w=vp_w, vp_h=vp_h)
+        self._show_tracker_markers = True
+        print(f"[App] Reference view {index + 1}/{len(views)} "
+              f"({len(view.picks)} pick(s)).")
+        return True
+
+    def _step_feature_view(self, delta: int) -> bool:
+        views = self.feature_map.reference_views
+        if not views:
+            print("[App] No saved reference views — press V to register one.")
+            return False
+        cur = self.feature_map.active_view_index
+        if cur < 0:
+            target = 0
+        else:
+            target = max(0, min(cur + delta, len(views) - 1))
+        if target == cur and self._show_tracker_markers:
+            return False
+        return self._open_feature_view(target)
+
     def _register_feature_view(self):
         if self.mode == AppMode.PICK:
             print("[App] Exit pick mode before registering a view.")
+            return
+
+        pose = self.camera.get_pose()
+        existing = self.feature_map.find_view_at_pose(pose)
+        if existing is not None:
+            self._open_feature_view(existing.view_index)
             return
 
         vp_x, vp_y, vp_w, vp_h = self.renderer.camera_viewport
@@ -308,7 +419,11 @@ class App:
             sphere_trackers=self.sphere_trackers,
             use_alt_lighting=False,
         )
-        self.feature_map.register_view(self.camera.get_pose(), rgb)
+        self.feature_map.register_view(pose, rgb, vp_w=vp_w, vp_h=vp_h)
+        self.feature_map.sync_picks_to_picker(
+            self.picker, vp_w=vp_w, vp_h=vp_h)
+        self._show_tracker_markers = True
+        self._save_feature_db()
 
     @staticmethod
     def _poses_match(a: dict, b: dict,
@@ -355,10 +470,16 @@ class App:
             glfw.KEY_Q, glfw.KEY_A, glfw.KEY_E, glfw.KEY_D,
             glfw.KEY_W, glfw.KEY_S,
         )
-        if self._show_tracker_markers and any(k in p for k in movement_keys):
-            self.picker.picks.clear()
-            self.picker.pending_pt2d = None
-            self._show_tracker_markers = False
+        if any(k in p for k in movement_keys):
+            if self._feature_phase == FeaturePhase.RUN:
+                if self._feature_reviewing or self.picker.computed_camera is not None:
+                    self.picker.clear()
+                    self._feature_reviewing = False
+            elif self._show_tracker_markers:
+                self.picker.picks.clear()
+                self.picker.trackers.clear()
+                self.picker.pending_pt2d = None
+                self._show_tracker_markers = False
 
         if glfw.KEY_PAGE_UP   in p: self.camera.move_up()
         if glfw.KEY_PAGE_DOWN in p: self.camera.move_down()
@@ -446,26 +567,37 @@ class App:
             print("[App] Feature capture failed — pose not saved.")
             return
 
-        self.recorder.bookmark_feature_pair(
-            true_pose, computed.get_pose(), self.picker.snapshot())
-        self._show_tracker_markers = True
+        computed_pose = computed.get_pose()
+        true_pos = true_pose["position"]
+        comp_pos = computed_pose["position"]
+        err = np.linalg.norm(true_pos - comp_pos)
+        print(f"[App] True position:     {true_pos.round(4)}")
+        print(f"[App] Computed position: {comp_pos.round(4)}")
+        print(f"[App] Position error:    {err:.4f}")
+
+        self.recorder.bookmark_feature_pair(true_pose, computed_pose, {})
+        self.picker.picks.clear()
+        self.picker.trackers.clear()
+        self.picker.pending_pt2d = None
+        self._feature_reviewing = False
 
     def _do_pick(self):
         mx, my = glfw.get_cursor_pos(self.window)
-        mx, my = int(mx), int(my)
-
-        gl_mx = mx
-        gl_my = self.win_h - 1 - my
+        gl_mx, gl_my = self._cursor_to_gl(mx, my)
 
         cvx, cvy, cvw, cvh = self.renderer.camera_viewport
         local_x = gl_mx - cvx
         local_y = gl_my - cvy
 
         if (0 <= local_x < cvw and 0 <= local_y < cvh
-                and self._feature_phase == FeaturePhase.PRE):
+                and self._feature_phase == FeaturePhase.PRE
+                and self.mode == AppMode.PICK):
             view = self.feature_map.active_view
             if view is None:
                 print("[App] Register a reference view with V first.")
+                return
+            if not view.keypoints:
+                print("[App] No keypoints on active view — press V to register.")
                 return
             cv_y = float(cvh - 1 - local_y)
             kp_idx, pt = feature_matcher.snap_to_nearest_keypoint(
@@ -473,21 +605,25 @@ class App:
             if kp_idx is None:
                 print("[App] No keypoint near click — try closer to a dot.")
                 return
+            if not self.feature_map.set_pending_keypoint(kp_idx):
+                self.picker.pending_pt2d = None
+                return
             self.picker.pending_pt2d = np.array(pt, dtype=np.float64)
-            self.feature_map.set_pending_keypoint(kp_idx)
             return
 
-        if 0 <= local_x < cvw and 0 <= local_y < cvh:
+        if (self.mode == AppMode.PICK
+                and 0 <= local_x < cvw and 0 <= local_y < cvh):
             self.picker.pick_2d(local_x, local_y, cvh)
             return
 
         gvx, gvy, gvw, gvh = self.renderer.global_viewport
         if gvx <= gl_mx < gvx + gvw and gvy <= gl_my < gvy + gvh:
             if (self._feature_phase == FeaturePhase.PRE
+                    and self.mode == AppMode.PICK
                     and self.feature_map.pending_descriptor is not None):
                 self._feature_pick_3d(
                     gl_mx, gl_my, gvx, gvy, gvw, gvh)
-            else:
+            elif self.mode == AppMode.PICK:
                 self.picker.pick_3d(
                     mouse_x=gl_mx, mouse_y=gl_my,
                     viewport_x=gvx, viewport_y=gvy,
@@ -516,12 +652,11 @@ class App:
         if lm is None:
             return
 
-        self.picker.picks.append({
-            "pt2d": lm.kp_pt2d.copy(),
-            "pt3d": lm.pt3d.copy(),
-        })
-        self.picker.trackers.append(lm.pt3d.copy())
-        self.picker.pending_pt2d = None
+        _, _, vp_w, vp_h = self.renderer.camera_viewport
+        self.feature_map.sync_picks_to_picker(
+            self.picker, vp_w=vp_w, vp_h=vp_h)
+        self._show_tracker_markers = True
+        self._save_feature_db()
 
     def update(self):
         if self._scroll_pending != 0.0:
@@ -538,8 +673,9 @@ class App:
 
         feat_label = None
         if self._feature_phase == FeaturePhase.PRE:
+            suffix = " (saved)" if self._feature_resumed else ""
             feat_label = (f"FEATURE: PRE  views={self.feature_map.view_count}  "
-                          f"landmarks={self.feature_map.landmark_count}/4+")
+                          f"landmarks={self.feature_map.landmark_count}/4+{suffix}")
         elif self._feature_phase == FeaturePhase.RUN:
             feat_label = "FEATURE: RUN"
 
@@ -575,6 +711,12 @@ class App:
             idx = self.recorder.feature_index
             n = len(self.recorder.feature_true_poses)
             state["feature_step"] = f"{idx + 1}/{n}"
+        if (self._feature_phase == FeaturePhase.PRE
+                and self.feature_map.view_count > 0):
+            idx = self.feature_map.active_view_index
+            if idx >= 0:
+                state["feature_view_step"] = (
+                    f"{idx + 1}/{self.feature_map.view_count}")
 
         self.renderer.render_global(
             self.terrain, self.camera,

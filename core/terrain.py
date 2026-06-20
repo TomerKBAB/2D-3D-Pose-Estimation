@@ -45,6 +45,10 @@ class Terrain:
                  raw_height: int = None):
         self.scale_xz = scale_xz
         self.scale_y  = scale_y
+        if heightmap_path is not None and os.path.exists(heightmap_path):
+            self.heightmap_path: str | None = heightmap_path
+        else:
+            self.heightmap_path = None
 
         hmap = self._load_heightmap(heightmap_path, grid_w, grid_d,
                                     raw_width, raw_height)
