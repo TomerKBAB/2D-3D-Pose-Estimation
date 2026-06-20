@@ -399,6 +399,15 @@ class Renderer:
 
     # main render entry points
 
+    @staticmethod
+    def _should_draw_trackers(state_info: dict) -> bool:
+        """Whether to draw 3D pick pillars (mirrors 2D marker visibility rules)."""
+        if state_info.get("feature_phase_id") == "RUN":
+            return False
+        if state_info.get("mode") in ("PICK", "PLAYBACK"):
+            return True
+        return state_info.get("show_tracker_markers", False)
+
     def render_global(self, terrain, camera: Camera,
                       recorder, picker, state_info: dict,
                       sphere_trackers=None):
@@ -441,8 +450,9 @@ class Renderer:
         recorder.draw_tracker_paths()
         recorder.draw_feature_paths()
 
-        # Pick trackers
-        picker.draw_trackers(terrain.bbox()[0][1])
+        # Pick trackers (not shown in Feature RUN — PRE landmarks differ from matches)
+        if self._should_draw_trackers(state_info):
+            picker.draw_trackers(terrain.bbox()[0][1])
 
         # True camera glyph (green)
         picker.draw_camera_glyph(camera, (0.1, 1.0, 0.1), "TRUE")
@@ -503,7 +513,9 @@ class Renderer:
             sphere_trackers.draw()
         disable_lighting()
 
-        picker.draw_trackers(terrain.bbox()[0][1])
+        in_feature_run = state_info.get("feature_phase_id") == "RUN"
+        if self._should_draw_trackers(state_info):
+            picker.draw_trackers(terrain.bbox()[0][1])
 
         glDisable(GL_SCISSOR_TEST)
 
@@ -521,6 +533,8 @@ class Renderer:
         show_markers = state_info.get("show_tracker_markers", True)
         if state_info.get("mode") == "PICK":
             show_markers = True
+        if in_feature_run:
+            show_markers = False
         picker.draw_2d_markers(
             self.win_w, self.win_h, x, y, w, h, show=show_markers)
         if self._show_crosshair:
@@ -790,6 +804,7 @@ class Renderer:
         playback   = state_info.get("playback_pose")
         tracker    = state_info.get("tracker_step")
         feature    = state_info.get("feature_step")
+        feat_view  = state_info.get("feature_view_step")
         feat_phase = state_info.get("feature_phase")
 
         draw_hud_background(0, 0, w, 22, 0.55)
@@ -804,6 +819,8 @@ class Renderer:
             status += f"  |  Pose: {playback}"
         if tracker:
             status += f"  |  Tracker: {tracker}"
+        if feat_view:
+            status += f"  |  View: {feat_view}"
         if feature:
             status += f"  |  Feature: {feature}"
         if pending_2d:
