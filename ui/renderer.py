@@ -406,6 +406,8 @@ class Renderer:
             return False
         if state_info.get("mode") in ("PICK", "PLAYBACK"):
             return True
+        if state_info.get("mode") != "TRACKERS":
+            return False
         return state_info.get("show_tracker_markers", False)
 
     def render_global(self, terrain, camera: Camera,
@@ -447,7 +449,8 @@ class Renderer:
 
         # Recorded path
         recorder.draw_path()
-        recorder.draw_tracker_paths()
+        if state_info.get("mode") == "TRACKERS":
+            recorder.draw_tracker_paths()
         recorder.draw_feature_paths()
 
         # Pick trackers (not shown in Feature RUN — PRE landmarks differ from matches)
@@ -459,17 +462,23 @@ class Renderer:
 
         # Computed camera glyph (orange)
         if picker.computed_camera is not None:
-            picker.draw_camera_glyph(picker.computed_camera,
-                                     (1.0, 0.4, 0.1), "COMPUTED")
+            if (state_info.get("mode") == "TRACKERS"
+                    or state_info.get("feature_phase_id") == "RUN"):
+                picker.draw_camera_glyph(picker.computed_camera,
+                                         (1.0, 0.4, 0.1), "COMPUTED")
 
-        self._render_global_legend(x, y, w, h, recorder)
+        self._render_global_legend(x, y, w, h, recorder, state_info)
 
         glDisable(GL_SCISSOR_TEST)
 
     def _render_global_legend(self, vp_x: int, vp_y: int, vp_w: int, vp_h: int,
-                                recorder):
+                                recorder, state_info: dict):
         """Draw TRUE / COMPUTED legend when tracker paths are present."""
-        if not recorder.tracker_true_poses and not recorder.feature_true_poses:
+        show_tracker = (state_info.get("mode") == "TRACKERS"
+                        and recorder.tracker_true_poses)
+        show_feature = (recorder.feature_true_poses
+                        and not recorder.tracker_true_poses)
+        if not show_tracker and not show_feature:
             return
 
         glDisable(GL_DEPTH_TEST)
@@ -478,11 +487,12 @@ class Renderer:
 
         lx = vp_x + 12
         ly = vp_y + vp_h - self.TOP_HUD_HEIGHT - 56
-        self._label("TRUE path / camera", lx, ly,
-                    (0.15, 0.85, 0.2), font=GLUT_BITMAP_HELVETICA_12)
-        self._label("COMPUTED path / camera", lx, ly - 16,
-                    (1.0, 0.45, 0.1), font=GLUT_BITMAP_HELVETICA_12)
-        if recorder.feature_true_poses and not recorder.tracker_true_poses:
+        if show_tracker:
+            self._label("TRUE path / camera", lx, ly,
+                        (0.15, 0.85, 0.2), font=GLUT_BITMAP_HELVETICA_12)
+            self._label("COMPUTED path / camera", lx, ly - 16,
+                        (1.0, 0.45, 0.1), font=GLUT_BITMAP_HELVETICA_12)
+        if show_feature:
             self._label("Feature matching paths", lx, ly - 32,
                         (0.7, 0.85, 1.0), font=GLUT_BITMAP_HELVETICA_12)
 
@@ -527,12 +537,13 @@ class Renderer:
         # Feature keypoint overlay (PRE phase)
         ref_kps = state_info.get("feature_keypoints")
         if ref_kps:
-            self.draw_feature_keypoints(ref_kps, x, y, w, h)
+            ref_vp = state_info.get("feature_keypoint_viewport")
+            self.draw_feature_keypoints(ref_kps, x, y, w, h, ref_viewport=ref_vp)
 
         # 2D pick markers and center reticle overlay
-        show_markers = state_info.get("show_tracker_markers", True)
-        if state_info.get("mode") == "PICK":
-            show_markers = True
+        show_markers = state_info.get("mode") == "PICK"
+        if state_info.get("mode") == "TRACKERS" and not in_feature_run:
+            show_markers = state_info.get("show_tracker_markers", False)
         if in_feature_run:
             show_markers = False
         picker.draw_2d_markers(
@@ -574,16 +585,24 @@ class Renderer:
         rgb = np.frombuffer(buf, dtype=np.uint8).reshape(vp_h, vp_w, 3)
         return np.flipud(rgb.copy())
 
-    def draw_feature_keypoints(self, keypoints, vp_x, vp_y, vp_w, vp_h):
+    def draw_feature_keypoints(self, keypoints, vp_x, vp_y, vp_w, vp_h,
+                               *, ref_viewport=None):
         """Draw small circles at ORB keypoints in the Camera View."""
-        if not keypoints:
+        if not keypoints or vp_w <= 0 or vp_h <= 0:
             return
 
-        glViewport(0, 0, self.win_w, self.win_h)
+        sx = sy = 1.0
+        if ref_viewport is not None:
+            ref_w, ref_h = ref_viewport
+            if ref_w > 0 and ref_h > 0:
+                sx = vp_w / ref_w
+                sy = vp_h / ref_h
+
+        glViewport(vp_x, vp_y, vp_w, vp_h)
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
         glLoadIdentity()
-        gluOrtho2D(0, self.win_w, 0, self.win_h)
+        gluOrtho2D(0, vp_w, 0, vp_h)
         glMatrixMode(GL_MODELVIEW)
         glPushMatrix()
         glLoadIdentity()
@@ -594,11 +613,9 @@ class Renderer:
         glColor3f(0.2, 0.85, 1.0)
         glBegin(GL_POINTS)
         for kp in keypoints:
-            local_x = kp.pt[0]
-            local_gl_y = vp_h - 1 - kp.pt[1]
-            cx = vp_x + local_x
-            cy = vp_y + local_gl_y
-            glVertex2f(cx, cy)
+            local_x = kp.pt[0] * sx
+            local_gl_y = vp_h - 1 - kp.pt[1] * sy
+            glVertex2f(local_x, local_gl_y)
         glEnd()
         glPointSize(1.0)
 
@@ -705,8 +722,7 @@ class Renderer:
         ("O crosshair", "crosshair"),
     )
     _NAV_HINTS_BASE = (
-        "WASD move  arrows yaw/pitch  PgUp/PgDn up/down  "
-        "B capture  N/M step"
+        "WASD move  arrows yaw/pitch  PgUp/PgDn up/down"
     )
     _MODE_HINTS = {
         "recording": ("Recording",
@@ -716,12 +732,15 @@ class Renderer:
                      "←/→ step  PgUp/PgDn step  Ctrl+R exit  P pick"),
         "pick": ("Pick",
                  "click 2D  click 3D  C compute  X clear  T diff"),
+        "trackers": ("Trackers",
+                     "WASD move  B capture  C compute  N/M step  T diff  I off"),
         "feature_pre": ("Feature",
                         "V ref view  click 2D  click 3D  Enter run"),
         "feature_run": ("Feature",
                         "B capture  N/M step  T diff  Enter off"),
     }
     _GLOBAL_SEGMENTS = (
+        ("I trackers", "trackers"),
         ("F feature", "feature"),
         ("P picking", "pick"),
         ("R recording", "record"),
@@ -734,6 +753,8 @@ class Renderer:
 
         if mode == "PICK":
             return "pick"
+        if mode == "TRACKERS":
+            return "trackers"
         if feat_id == "PRE":
             return "feature_pre"
         if feat_id == "RUN":
@@ -747,12 +768,14 @@ class Renderer:
     def _navigate_hints(self, state_info: dict) -> str:
         hints = self._NAV_HINTS_BASE
         if state_info.get("has_recorded_poses"):
-            hints = hints.replace("N/M step", "Ctrl+R playback  N/M step")
+            hints += "  Ctrl+R playback"
         return hints
 
     def _global_segment_active(self, seg_id: str, state_info: dict) -> bool:
         if seg_id == "crosshair":
             return self._show_crosshair
+        if seg_id == "trackers":
+            return state_info.get("mode") == "TRACKERS"
         if seg_id == "feature":
             return state_info.get("feature_phase_id") in ("PRE", "RUN")
         if seg_id == "pick":

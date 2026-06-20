@@ -32,9 +32,11 @@ class Picker:
 
     def __init__(self, fov_deg: float = 60.0):
         self.fov_deg  = fov_deg
-        self.picks: list[dict] = []   # each: {pt2d, pt3d}
+        self.picks: list[dict] = []   # each: {pt2d, pt3d, pt2d_uv?}
         self.trackers: list[np.ndarray] = []   # 3D positions for red pillars
         self.pending_pt2d: np.ndarray | None = None
+        self.pending_pt2d_uv: np.ndarray | None = None
+        self.pending_pt2d_ray: np.ndarray | None = None
 
         # Pose estimation results
         self.true_camera: Camera | None    = None
@@ -225,10 +227,92 @@ class Picker:
             return None
         return origin + t * direction
 
-    def pick_2d(self, local_x: int, local_y: int, viewport_h: int) -> bool:
+    def _intrinsics(self, vp_w: int, vp_h: int) -> tuple[float, float, float, float]:
+        fx = fy = (vp_h / 2.0) / np.tan(np.radians(self.fov_deg / 2.0))
+        return fx, fy, vp_w / 2.0, vp_h / 2.0
+
+    def _pt2d_to_ray(self, pt2d: np.ndarray, vp_w: int, vp_h: int) -> np.ndarray | None:
+        if vp_w <= 0 or vp_h <= 0:
+            return None
+        fx, fy, cx, cy = self._intrinsics(vp_w, vp_h)
+        pt2d = np.asarray(pt2d, dtype=np.float64)
+        return np.array([(pt2d[0] - cx) / fx, (pt2d[1] - cy) / fy], dtype=np.float64)
+
+    def _ray_to_pt2d(self, ray: np.ndarray, vp_w: int, vp_h: int) -> np.ndarray:
+        fx, fy, cx, cy = self._intrinsics(vp_w, vp_h)
+        ray = np.asarray(ray, dtype=np.float64)
+        return np.array([ray[0] * fx + cx, ray[1] * fy + cy], dtype=np.float64)
+
+    @staticmethod
+    def _normalize_pt2d(pt2d: np.ndarray, vp_w: int, vp_h: int) -> np.ndarray | None:
+        if vp_w > 0 and vp_h > 0:
+            return np.asarray(pt2d, dtype=np.float64) / np.array(
+                [vp_w, vp_h], dtype=np.float64)
+        return None
+
+    @staticmethod
+    def _scale_pt2d(uv: np.ndarray, vp_w: int, vp_h: int) -> np.ndarray:
+        return np.asarray(uv, dtype=np.float64) * np.array(
+            [vp_w, vp_h], dtype=np.float64)
+
+    def _make_pick(self, pt2d: np.ndarray, pt3d: np.ndarray,
+                   vp_w: int, vp_h: int) -> dict:
+        pt2d = np.asarray(pt2d, dtype=np.float64)
+        pick = {
+            "pt2d": pt2d.copy(),
+            "pt3d": np.asarray(pt3d, dtype=np.float64).copy(),
+        }
+        uv = self._normalize_pt2d(pt2d, vp_w, vp_h)
+        if uv is not None:
+            pick["pt2d_uv"] = uv
+        ray = self._pt2d_to_ray(pt2d, vp_w, vp_h)
+        if ray is not None:
+            pick["pt2d_ray"] = ray
+        if vp_w > 0 and vp_h > 0:
+            pick["capture_vp_w"] = int(vp_w)
+            pick["capture_vp_h"] = int(vp_h)
+        return pick
+
+    def _display_pt2d(self, pick: dict, vp_w: int, vp_h: int) -> np.ndarray:
+        ray = pick.get("pt2d_ray")
+        if ray is not None and vp_w > 0 and vp_h > 0:
+            return self._ray_to_pt2d(ray, vp_w, vp_h)
+        cap_w = int(pick.get("capture_vp_w", 0) or 0)
+        cap_h = int(pick.get("capture_vp_h", 0) or 0)
+        if cap_w > 0 and cap_h > 0 and vp_w > 0 and vp_h > 0:
+            derived = self._pt2d_to_ray(pick["pt2d"], cap_w, cap_h)
+            if derived is not None:
+                return self._ray_to_pt2d(derived, vp_w, vp_h)
+        uv = pick.get("pt2d_uv")
+        if uv is not None and vp_w > 0 and vp_h > 0:
+            return self._scale_pt2d(uv, vp_w, vp_h)
+        return pick["pt2d"].copy()
+
+    def _gl_local_from_pick(self, pick: dict, vp_w: int, vp_h: int) -> np.ndarray:
+        """Camera-viewport GL coords (origin bottom-left) for overlay drawing."""
+        pt2d = self._display_pt2d(pick, vp_w, vp_h)
+        return np.array([pt2d[0], vp_h - 1 - pt2d[1]], dtype=np.float64)
+
+    def set_pending_pt2d(self, pt2d: np.ndarray, viewport_w: int, viewport_h: int):
+        """Store a pending 2D point with normalized viewport coords for resize."""
+        self.pending_pt2d = np.asarray(pt2d, dtype=np.float64)
+        self.pending_pt2d_uv = self._normalize_pt2d(
+            self.pending_pt2d, viewport_w, viewport_h)
+        self.pending_pt2d_ray = self._pt2d_to_ray(
+            self.pending_pt2d, viewport_w, viewport_h)
+
+    def clear_pending_pt2d(self):
+        self.pending_pt2d = None
+        self.pending_pt2d_uv = None
+        self.pending_pt2d_ray = None
+
+    def pick_2d(self, local_x: int, local_y: int,
+                viewport_w: int, viewport_h: int) -> bool:
         """Store a pending 2D point from Camera View (OpenCV image coords)."""
         cv_y = float(viewport_h - 1 - local_y)
-        self.pending_pt2d = np.array([float(local_x), cv_y], dtype=np.float64)
+        self.set_pending_pt2d(
+            np.array([float(local_x), cv_y], dtype=np.float64),
+            viewport_w, viewport_h)
         print(f"[Picker] 2D point set ({self.pending_pt2d[0]:.0f}, "
               f"{self.pending_pt2d[1]:.0f}) — click terrain in Global View.")
         return True
@@ -255,9 +339,10 @@ class Picker:
 
         pt3d = terrain.get_face_center(face_idx)
         pt2d = self.pending_pt2d.copy()
-        self.pending_pt2d = None
+        self.clear_pending_pt2d()
 
-        self.picks.append({"pt2d": pt2d, "pt3d": pt3d.copy()})
+        pick = self._make_pick(pt2d, pt3d, viewport_w, viewport_h)
+        self.picks.append(pick)
         self.trackers.append(pt3d.copy())
         print(f"[Picker] Pick #{len(self.picks)}: "
               f"2D=({pt2d[0]:.0f},{pt2d[1]:.0f})  "
@@ -272,11 +357,22 @@ class Picker:
         copy.set_pose(cam.get_pose())
         return copy
 
-    def snapshot(self) -> dict:
+    def snapshot(self, viewport_w: int = 0, viewport_h: int = 0) -> dict:
         """Deep-copy pick state for per-pose storage."""
         return {
             "picks": [
-                {"pt2d": p["pt2d"].copy(), "pt3d": p["pt3d"].copy()}
+                {
+                    "pt2d": p["pt2d"].copy(),
+                    "pt3d": p["pt3d"].copy(),
+                    **({"pt2d_uv": p["pt2d_uv"].copy()}
+                       if "pt2d_uv" in p else {}),
+                    **({"pt2d_ray": p["pt2d_ray"].copy()}
+                       if "pt2d_ray" in p else {}),
+                    **({"capture_vp_w": int(p["capture_vp_w"])}
+                       if "capture_vp_w" in p else {}),
+                    **({"capture_vp_h": int(p["capture_vp_h"])}
+                       if "capture_vp_h" in p else {}),
+                }
                 for p in self.picks
             ],
             "trackers": [t.copy() for t in self.trackers],
@@ -284,6 +380,16 @@ class Picker:
                 self.pending_pt2d.copy()
                 if self.pending_pt2d is not None else None
             ),
+            "pending_pt2d_uv": (
+                self.pending_pt2d_uv.copy()
+                if self.pending_pt2d_uv is not None else None
+            ),
+            "pending_pt2d_ray": (
+                self.pending_pt2d_ray.copy()
+                if self.pending_pt2d_ray is not None else None
+            ),
+            "viewport_w": int(viewport_w),
+            "viewport_h": int(viewport_h),
             "true_camera":    self._copy_camera(self.true_camera),
             "computed_camera": self._copy_camera(self.computed_camera),
             "rvec": self.rvec.copy() if self.rvec is not None else None,
@@ -295,7 +401,7 @@ class Picker:
         if state is None:
             self.picks.clear()
             self.trackers.clear()
-            self.pending_pt2d = None
+            self.clear_pending_pt2d()
             self.true_camera = None
             self.computed_camera = None
             self.rvec = None
@@ -304,14 +410,47 @@ class Picker:
                 print("[Picker] Picks cleared.")
             return
 
-        self.picks = [
-            {"pt2d": p["pt2d"].copy(), "pt3d": p["pt3d"].copy()}
-            for p in state["picks"]
-        ]
+        self.picks = []
+        cap_w = int(state.get("viewport_w", 0) or 0)
+        cap_h = int(state.get("viewport_h", 0) or 0)
+        for p in state["picks"]:
+            pick = {
+                "pt2d": p["pt2d"].copy(),
+                "pt3d": p["pt3d"].copy(),
+                **({"pt2d_uv": p["pt2d_uv"].copy()}
+                   if "pt2d_uv" in p else {}),
+                **({"pt2d_ray": p["pt2d_ray"].copy()}
+                   if "pt2d_ray" in p else {}),
+                **({"capture_vp_w": int(p["capture_vp_w"])}
+                   if "capture_vp_w" in p else {}),
+                **({"capture_vp_h": int(p["capture_vp_h"])}
+                   if "capture_vp_h" in p else {}),
+            }
+            if "pt2d_uv" not in pick:
+                src_w = int(pick.get("capture_vp_w", 0) or cap_w)
+                src_h = int(pick.get("capture_vp_h", 0) or cap_h)
+                uv = self._normalize_pt2d(pick["pt2d"], src_w, src_h)
+                if uv is not None:
+                    pick["pt2d_uv"] = uv
+            if "pt2d_ray" not in pick:
+                src_w = int(pick.get("capture_vp_w", 0) or cap_w)
+                src_h = int(pick.get("capture_vp_h", 0) or cap_h)
+                ray = self._pt2d_to_ray(pick["pt2d"], src_w, src_h)
+                if ray is not None:
+                    pick["pt2d_ray"] = ray
+            self.picks.append(pick)
         self.trackers = [t.copy() for t in state["trackers"]]
         self.pending_pt2d = (
             state["pending_pt2d"].copy()
             if state.get("pending_pt2d") is not None else None
+        )
+        self.pending_pt2d_uv = (
+            state["pending_pt2d_uv"].copy()
+            if state.get("pending_pt2d_uv") is not None else None
+        )
+        self.pending_pt2d_ray = (
+            state["pending_pt2d_ray"].copy()
+            if state.get("pending_pt2d_ray") is not None else None
         )
         self.true_camera     = self._copy_camera(state.get("true_camera"))
         self.computed_camera = self._copy_camera(state.get("computed_camera"))
@@ -332,7 +471,7 @@ class Picker:
         Returns the number of visible (unoccluded) spheres detected.
         """
         self.picks.clear()
-        self.pending_pt2d = None
+        self.clear_pending_pt2d()
 
         self._ensure_fbo(vp_w, vp_h)
 
@@ -399,24 +538,39 @@ class Picker:
             cx = float(xs.mean())
             cv_y = float(ys.mean())
             pt3d = sphere_trackers.positions[sid]
-            self.picks.append({
-                "pt2d": np.array([cx, cv_y], dtype=np.float64),
-                "pt3d": pt3d.copy(),
-            })
+            self.picks.append(self._make_pick(
+                np.array([cx, cv_y], dtype=np.float64), pt3d, vp_w, vp_h))
 
         print(f"[Picker] Auto-picked {len(self.picks)} sphere(s) from color buffer.")
         return len(self.picks)
 
-    def set_correspondences(self, correspondences: list[dict]):
+    def set_correspondences(self, correspondences: list[dict], *,
+                            viewport_w: int = 0, viewport_h: int = 0):
         """Replace picks from feature-matching correspondences."""
         self.picks.clear()
         self.trackers.clear()
-        self.pending_pt2d = None
+        self.clear_pending_pt2d()
         for c in correspondences:
-            self.picks.append({
-                "pt2d": c["pt2d"].copy(),
-                "pt3d": c["pt3d"].copy(),
-            })
+            pt2d = c["pt2d"].copy()
+            pick = {"pt2d": pt2d, "pt3d": c["pt3d"].copy()}
+            uv = c.get("pt2d_uv")
+            if uv is not None:
+                pick["pt2d_uv"] = np.asarray(uv, dtype=np.float64)
+            else:
+                norm = self._normalize_pt2d(pt2d, viewport_w, viewport_h)
+                if norm is not None:
+                    pick["pt2d_uv"] = norm
+            ray = c.get("pt2d_ray")
+            if ray is not None:
+                pick["pt2d_ray"] = np.asarray(ray, dtype=np.float64)
+            elif viewport_w > 0 and viewport_h > 0:
+                derived = self._pt2d_to_ray(pt2d, viewport_w, viewport_h)
+                if derived is not None:
+                    pick["pt2d_ray"] = derived
+            if viewport_w > 0 and viewport_h > 0:
+                pick["capture_vp_w"] = int(viewport_w)
+                pick["capture_vp_h"] = int(viewport_h)
+            self.picks.append(pick)
             self.trackers.append(c["pt3d"].copy())
 
     # pose estimation
@@ -433,8 +587,9 @@ class Picker:
         # Accumulate arrays
         pts3d = np.array([p["pt3d"] for p in self.picks],
                          dtype=np.float64)          # (N, 3)
-        pts2d = np.array([p["pt2d"] for p in self.picks],
-                         dtype=np.float64)          # (N, 2)
+        pts2d = np.array(
+            [self._display_pt2d(p, viewport_w, viewport_h) for p in self.picks],
+            dtype=np.float64)          # (N, 2)
 
         # Build intrinsics matrix from FOV and viewport dimensions
         fx = fy = (viewport_h / 2.0) / np.tan(np.radians(self.fov_deg / 2.0))
@@ -514,23 +669,35 @@ class Picker:
                         vp_x: int, vp_y: int, vp_w: int, vp_h: int,
                         *, show: bool = True):
         """Draw crosses at 2D pick locations in Camera View."""
-        if not show:
+        if not show or vp_w <= 0 or vp_h <= 0:
             return
 
         markers: list[tuple[np.ndarray, tuple[float, float, float]]] = []
         for p in self.picks:
-            markers.append((p["pt2d"], (0.2, 1.0, 0.2)))
+            markers.append((self._gl_local_from_pick(p, vp_w, vp_h),
+                            (0.2, 1.0, 0.2)))
         if self.pending_pt2d is not None:
-            markers.append((self.pending_pt2d, (1.0, 0.9, 0.1)))
+            if self.pending_pt2d_ray is not None:
+                pt2d = self._ray_to_pt2d(self.pending_pt2d_ray, vp_w, vp_h)
+                pending = np.array([pt2d[0], vp_h - 1 - pt2d[1]], dtype=np.float64)
+            elif self.pending_pt2d_uv is not None:
+                pt2d = self._scale_pt2d(self.pending_pt2d_uv, vp_w, vp_h)
+                pending = np.array([pt2d[0], vp_h - 1 - pt2d[1]], dtype=np.float64)
+            else:
+                pending = np.array([
+                    self.pending_pt2d[0],
+                    vp_h - 1 - self.pending_pt2d[1],
+                ], dtype=np.float64)
+            markers.append((pending, (1.0, 0.9, 0.1)))
 
         if not markers:
             return
 
-        glViewport(0, 0, win_w, win_h)
+        glViewport(vp_x, vp_y, vp_w, vp_h)
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
         glLoadIdentity()
-        gluOrtho2D(0, win_w, 0, win_h)
+        gluOrtho2D(0, vp_w, 0, vp_h)
         glMatrixMode(GL_MODELVIEW)
         glPushMatrix()
         glLoadIdentity()
@@ -540,11 +707,9 @@ class Picker:
         glLineWidth(2.0)
         half_len = 8.0
 
-        for pt2d, color in markers:
-            local_x = pt2d[0]
-            local_gl_y = vp_h - 1 - pt2d[1]
-            cx = vp_x + local_x
-            cy = vp_y + local_gl_y
+        for local_pos, color in markers:
+            cx = float(local_pos[0])
+            cy = float(local_pos[1])
             glColor3f(*color)
             glBegin(GL_LINES)
             glVertex2f(cx - half_len, cy)
