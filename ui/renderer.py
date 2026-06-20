@@ -49,7 +49,7 @@ class Renderer:
     FOV        = 60.0   # Camera View + picking
     GLOBAL_FOV = 65.0   # Global View only (slightly wider than Camera View)
 
-    TOP_HUD_HEIGHT     = 96
+    TOP_HUD_HEIGHT     = 74
     MIN_ZOOM_DISTANCE  = 3.0
     ZOOM_FACTOR        = 1.1
     DRONE_BTN_RADIUS   = 14
@@ -59,7 +59,7 @@ class Renderer:
         self.win_w = win_w
         self.win_h = win_h
         self._show_diff = False
-        self._show_crosshair = True
+        self._show_crosshair = False
 
         # Off-screen pixel buffers for the diff overlay
         self._buf_true     = None
@@ -699,6 +699,34 @@ class Renderer:
 
     # HUD
 
+    _GLOBAL_VIEW_SEGMENTS = (
+        ("Scroll zoom", None),
+        ("Home reset view", None),
+        ("O crosshair", "crosshair"),
+    )
+    _NAV_HINTS_BASE = (
+        "WASD move  arrows yaw/pitch  PgUp/PgDn up/down  "
+        "B capture  N/M step"
+    )
+    _MODE_HINTS = {
+        "recording": ("Recording",
+                      "WASD move  arrows yaw/pitch  PgUp/PgDn up/down  "
+                      "B bookmark"),
+        "playback": ("Playback",
+                     "←/→ step  PgUp/PgDn step  Ctrl+R exit  P pick"),
+        "pick": ("Pick",
+                 "click 2D  click 3D  C compute  X clear  T diff"),
+        "feature_pre": ("Feature",
+                        "V ref view  click 2D  click 3D  Enter run"),
+        "feature_run": ("Feature",
+                        "B capture  N/M step  T diff  Enter off"),
+    }
+    _GLOBAL_SEGMENTS = (
+        ("F feature", "feature"),
+        ("P picking", "pick"),
+        ("R recording", "record"),
+    )
+
     def _active_hud_group(self, state_info: dict) -> str:
         mode = state_info.get("mode", "NAVIGATE")
         rec = state_info.get("record_state", "IDLE")
@@ -706,53 +734,116 @@ class Renderer:
 
         if mode == "PICK":
             return "pick"
-        if feat_id in ("PRE", "RUN"):
-            return "feature"
-        if rec in ("RECORDING", "PLAYBACK"):
-            return "record"
+        if feat_id == "PRE":
+            return "feature_pre"
+        if feat_id == "RUN":
+            return "feature_run"
+        if rec == "PLAYBACK":
+            return "playback"
+        if rec == "RECORDING":
+            return "recording"
         return "navigate"
 
-    def _draw_key_groups(self, state_info: dict, w: int, h: int):
+    def _navigate_hints(self, state_info: dict) -> str:
+        hints = self._NAV_HINTS_BASE
+        if state_info.get("has_recorded_poses"):
+            hints = hints.replace("N/M step", "Ctrl+R playback  N/M step")
+        return hints
+
+    def _global_segment_active(self, seg_id: str, state_info: dict) -> bool:
+        if seg_id == "crosshair":
+            return self._show_crosshair
+        if seg_id == "feature":
+            return state_info.get("feature_phase_id") in ("PRE", "RUN")
+        if seg_id == "pick":
+            return state_info.get("mode") == "PICK"
+        if seg_id == "record":
+            return state_info.get("record_state") in ("RECORDING", "PLAYBACK")
+        return False
+
+    def _draw_hints_chip(self, x: int, y: int, chip_w: int, chip_h: int,
+                         label: str, hints: str, is_active: bool, pad: int,
+                         font_label, font_keys):
+        chip_alpha = 0.35 if is_active else 0.12
+        label_color = (0.95, 0.95, 0.5) if is_active else (0.55, 0.55, 0.45)
+        hint_color = (0.75, 0.88, 0.75) if is_active else (0.45, 0.55, 0.45)
+        label_text = f"{label}:"
+        label_w = text_width(label_text, font_label)
+        draw_hud_chip(x, y, chip_w, chip_h, chip_alpha)
+        self._label(label_text, x + pad, y + 4, label_color, font_label)
+        self._label(hints, x + pad + label_w + pad, y + 4,
+                    hint_color, font_keys)
+
+    def _draw_global_bindings_row(self, state_info: dict, x: int, y: int,
+                                  panel_w: int, chip_h: int, pad: int,
+                                  font_keys):
+        chip_w = panel_w - 12
+        draw_hud_chip(x, y, chip_w, chip_h, 0.12)
+        seg_x = x + pad
+        active_color = (0.75, 0.88, 0.75)
+        idle_color = (0.45, 0.55, 0.45)
+        for i, (text, seg_id) in enumerate(self._GLOBAL_SEGMENTS):
+            if i > 0:
+                self._label("  ", seg_x, y + 4, idle_color, font_keys)
+                seg_x += text_width("  ", font_keys)
+            color = active_color if self._global_segment_active(
+                seg_id, state_info) else idle_color
+            self._label(text, seg_x, y + 4, color, font_keys)
+            seg_x += text_width(text, font_keys)
+        esc_x = panel_w - text_width("ESC quit", font_keys) - 8
+        self._label("ESC quit", esc_x, y + 4, (0.5, 0.5, 0.5), font_keys)
+
+    def _draw_global_view_row(self, state_info: dict, x: int, y: int,
+                              panel_w: int, chip_h: int, pad: int,
+                              font_keys):
+        chip_w = panel_w - 12
+        draw_hud_chip(x, y, chip_w, chip_h, 0.12)
+        seg_x = x + pad
+        hint_color = (0.75, 0.88, 0.75)
+        idle_color = (0.45, 0.55, 0.45)
+        for i, (text, seg_id) in enumerate(self._GLOBAL_VIEW_SEGMENTS):
+            if i > 0:
+                self._label("  ", seg_x, y + 4, idle_color, font_keys)
+                seg_x += text_width("  ", font_keys)
+            if seg_id is None:
+                color = hint_color
+            else:
+                color = hint_color if self._global_segment_active(
+                    seg_id, state_info) else idle_color
+            self._label(text, seg_x, y + 4, color, font_keys)
+            seg_x += text_width(text, font_keys)
+
+    def _draw_mode_bindings_row(self, state_info: dict, x: int, y: int,
+                                panel_w: int, chip_h: int, pad: int,
+                                font_label, font_keys):
         active = self._active_hud_group(state_info)
+        if active == "navigate":
+            label, hints = "Navigate", self._navigate_hints(state_info)
+        else:
+            label, hints = self._MODE_HINTS[active]
+        chip_w = panel_w - 12
+        self._draw_hints_chip(x, y, chip_w, chip_h, label, hints,
+                              is_active=True, pad=pad,
+                              font_label=font_label, font_keys=font_keys)
+
+    def _draw_key_groups(self, state_info: dict, w: int, h: int):
         panel_w = w // 2
         x = 6
         y = h - self.TOP_HUD_HEIGHT + 6
         chip_h = 18
         chip_gap = 4
         pad = 4
-        chip_w = panel_w - 12
         font_label = GLUT_BITMAP_HELVETICA_12
         font_keys = GLUT_BITMAP_HELVETICA_12
 
-        groups = [
-            ("navigate", "Navigate",
-             "WASD move  arrows rotate  ,/. up/down  "
-             "scroll zoom  Home reset  drone btn"),
-            ("record", "Record",
-             "R record  Ctrl+R playback  B capture"),
-            ("pick", "Pick",
-             "P pick  C compute  X clear  T diff"),
-            ("feature", "Feature",
-             "F mode  V ref view  Enter run  N/M step  O crosshair"),
-        ]
-
-        for gid, label, hints in groups:
-            is_active = gid == active
-            chip_alpha = 0.35 if is_active else 0.12
-            label_color = (0.95, 0.95, 0.5) if is_active else (0.55, 0.55, 0.45)
-            hint_color = (0.75, 0.88, 0.75) if is_active else (0.45, 0.55, 0.45)
-
-            label_text = f"{label}:"
-            label_w = text_width(label_text, font_label)
-
-            draw_hud_chip(x, y, chip_w, chip_h, chip_alpha)
-            self._label(label_text, x + pad, y + 4, label_color, font_label)
-            self._label(hints, x + pad + label_w + pad, y + 4,
-                        hint_color, font_keys)
-            y += chip_h + chip_gap
-
-        esc_x = panel_w - text_width("ESC quit", font_keys) - 8
-        self._label("ESC quit", esc_x, h - 14, (0.5, 0.5, 0.5), font_keys)
+        self._draw_global_bindings_row(state_info, x, y, panel_w, chip_h,
+                                       pad, font_keys)
+        y += chip_h + chip_gap
+        self._draw_global_view_row(state_info, x, y, panel_w, chip_h, pad,
+                                   font_keys)
+        y += chip_h + chip_gap
+        self._draw_mode_bindings_row(state_info, x, y, panel_w, chip_h, pad,
+                                     font_label, font_keys)
 
     def render_hud(self, state_info: dict):
         """Render 2D text overlays over the full window."""

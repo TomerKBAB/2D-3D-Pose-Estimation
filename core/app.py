@@ -699,6 +699,7 @@ class App:
             "feature_phase_id": self._feature_phase,
             "feature_run_lighting": self._feature_phase == FeaturePhase.RUN,
             "feature_keypoints": ref_kps,
+            "has_recorded_poses": bool(self.recorder.poses),
         }
         if self.recorder.state == RecorderState.PLAYBACK and self.recorder.poses:
             idx = self.recorder.playback_index
