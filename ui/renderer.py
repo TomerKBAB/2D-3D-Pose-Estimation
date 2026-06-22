@@ -645,6 +645,10 @@ class Renderer:
         # Amplify
         diff = np.clip(diff * 3, 0, 255).astype(np.uint8)
 
+        # grab_camera_view returns row 0 = top (OpenCV convention), but GL
+        # textures expect row 0 = bottom, so flip back before upload.
+        diff = np.flipud(diff).copy()
+
         # Draw diff as texture overlay
         tex = glGenTextures(1)
         glBindTexture(GL_TEXTURE_2D, tex)
