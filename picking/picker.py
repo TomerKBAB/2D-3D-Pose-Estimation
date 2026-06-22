@@ -413,7 +413,7 @@ class Picker:
         self.picks = []
         cap_w = int(state.get("viewport_w", 0) or 0)
         cap_h = int(state.get("viewport_h", 0) or 0)
-        for p in state["picks"]:
+        for p in state.get("picks", []):
             pick = {
                 "pt2d": p["pt2d"].copy(),
                 "pt3d": p["pt3d"].copy(),
@@ -439,7 +439,7 @@ class Picker:
                 if ray is not None:
                     pick["pt2d_ray"] = ray
             self.picks.append(pick)
-        self.trackers = [t.copy() for t in state["trackers"]]
+        self.trackers = [t.copy() for t in state.get("trackers", [])]
         self.pending_pt2d = (
             state["pending_pt2d"].copy()
             if state.get("pending_pt2d") is not None else None
