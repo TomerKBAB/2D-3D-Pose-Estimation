@@ -134,9 +134,9 @@ class FeatureMap:
         self.pending_kp_index: int | None = None
         self.pending_descriptor: np.ndarray | None = None
 
-        self._init_detector()
+        self._init_detector(prefer_sift=True)
 
-    def _init_detector(self, prefer_sift: bool = False):
+    def _init_detector(self, prefer_sift: bool = True):
         self.detector, self.norm_type = feature_matcher.create_detector(
             prefer_sift=prefer_sift)
         self.detector_name = (
@@ -448,8 +448,11 @@ class FeatureMap:
 
         saved_detector = data.get("detector_name", "")
         if saved_detector and saved_detector != self.detector_name:
-            print(f"[FeatureMap] Warning: saved detector is {saved_detector}, "
-                  f"current is {self.detector_name} — matching may fail.")
+            print(f"[FeatureMap] Refusing to load map built with {saved_detector}; "
+                  f"current detector is {self.detector_name}. "
+                  f"Descriptors are incompatible — rebuild the map "
+                  f"(register views + landmarks again) and re-save.")
+            return False
 
         self.clear()
         self.reference_views.clear()
