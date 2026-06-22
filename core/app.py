@@ -347,7 +347,14 @@ class App:
                   "N/M: step saved views.")
         elif self._feature_phase == FeaturePhase.PRE:
             if not self._enter_feature_run():
-                print("[App] Staying in PRE — register ≥4 landmarks first.")
+                print("[App] <4 landmarks. Skipping RUN and turning Feature Mode OFF.")
+                self._save_feature_db()
+                self.picker.picks.clear()
+                self.picker.trackers.clear()
+                self.picker.clear_pending_pt2d()
+                self._show_tracker_markers = False
+                self.feature_map.clear_pending()
+                self._feature_phase = FeaturePhase.OFF
         else:
             self._save_feature_db()
             self.picker.picks.clear()
@@ -623,7 +630,8 @@ class App:
         print(f"[App] Computed position: {comp_pos.round(4)}")
         print(f"[App] Position error:    {err:.4f}")
 
-        self.recorder.bookmark_feature_pair(true_pose, computed_pose, {})
+        snapshot = self.picker.snapshot(vp_w, vp_h)
+        self.recorder.bookmark_feature_pair(true_pose, computed_pose, snapshot)
         self.picker.picks.clear()
         self.picker.trackers.clear()
         self.picker.clear_pending_pt2d()
