@@ -33,7 +33,13 @@ def setup_lighting():
 
 
 def setup_lighting_alt():
-    """Alternate lighting for Feature Mode RUN (lighting experiment)."""
+    """
+    Alternate lighting for Feature Mode RUN (lighting experiment).
+
+    Kept on the SAME hemisphere as ``setup_lighting`` so shading gradients
+    don't flip — this changes overall brightness/tint (a real illumination
+    change to test against) while keeping SIFT/ORB matching viable.
+    """
     glEnable(GL_LIGHTING)
     glEnable(GL_LIGHT0)
     glEnable(GL_DEPTH_TEST)
@@ -41,12 +47,13 @@ def setup_lighting_alt():
     glColorMaterial(GL_FRONT_AND_BACK, GL_AMBIENT_AND_DIFFUSE)
     glShadeModel(GL_SMOOTH)
 
-    glLightfv(GL_LIGHT0, GL_POSITION, [-60.0, 120.0, -140.0, 1.0])
-    glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 0.55,  0.60,  0.75, 1.0])
-    glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.55,  0.50,  0.45, 1.0])
-    glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.15,  0.15,  0.20, 1.0])
+    # Same side as the base light ([100, 200, 80]); modestly shifted + dimmer.
+    glLightfv(GL_LIGHT0, GL_POSITION, [140.0, 160.0,  40.0, 1.0])
+    glLightfv(GL_LIGHT0, GL_DIFFUSE,  [ 0.70,  0.70,  0.78, 1.0])
+    glLightfv(GL_LIGHT0, GL_AMBIENT,  [ 0.45,  0.45,  0.50, 1.0])
+    glLightfv(GL_LIGHT0, GL_SPECULAR, [ 0.20,  0.20,  0.25, 1.0])
 
-    glMaterialf(GL_FRONT, GL_SHININESS, 12.0)
+    glMaterialf(GL_FRONT, GL_SHININESS, 16.0)
 
 
 def disable_lighting():
