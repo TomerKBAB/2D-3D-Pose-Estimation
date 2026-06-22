@@ -43,6 +43,7 @@ class Picker:
         self.computed_camera: Camera | None = None
         self.rvec: np.ndarray | None        = None
         self.tvec: np.ndarray | None        = None
+        self.inlier_indices: np.ndarray | None = None
 
         # Off-screen FBO for color picking
         self._fbo = None
@@ -406,6 +407,7 @@ class Picker:
             self.computed_camera = None
             self.rvec = None
             self.tvec = None
+            self.inlier_indices = None
             if not quiet:
                 print("[Picker] Picks cleared.")
             return
@@ -456,6 +458,7 @@ class Picker:
         self.computed_camera = self._copy_camera(state.get("computed_camera"))
         self.rvec = state["rvec"].copy() if state.get("rvec") is not None else None
         self.tvec = state["tvec"].copy() if state.get("tvec") is not None else None
+        self.inlier_indices = None
 
     def clear(self):
         self.restore(None)
@@ -575,13 +578,25 @@ class Picker:
 
     # pose estimation
 
-    def compute_pose(self, viewport_w: int, viewport_h: int) -> Camera | None:
+    def compute_pose(self, viewport_w: int, viewport_h: int,
+                     *, reproj_thresh: float = 8.0,
+                     min_inliers: int = 4) -> Camera | None:
         """
-        Run cv2.solvePnP with the accumulated picks.
-        Returns an estimated Camera, or None if insufficient data.
+        Estimate camera pose with RANSAC-filtered PnP.
+
+        Pipeline:
+          1. ``cv2.solvePnPRansac`` to find a consensus set of inliers.
+          2. Reject the result if fewer than ``min_inliers`` agree.
+          3. Refine the pose on the inliers only (``solvePnPRefineLM``).
+          4. Report inlier count + reprojection error over inliers.
+
+        Returns an estimated Camera, or None if no reliable pose was found.
         """
-        if len(self.picks) < 4:
-            print(f"[Picker] Need ≥4 picks, have {len(self.picks)}.")
+        self.inlier_indices = None
+
+        n = len(self.picks)
+        if n < 4:
+            print(f"[Picker] Need ≥4 picks, have {n}.")
             return None
 
         # Accumulate arrays
@@ -608,33 +623,44 @@ class Picker:
         success, rvec, tvec, inliers = cv2.solvePnPRansac(
             obj_pts, img_pts, K, dist,
             iterationsCount=200,
-            reprojectionError=8.0,
+            reprojectionError=reproj_thresh,
             confidence=0.99,
+            flags=cv2.SOLVEPNP_ITERATIVE,
         )
 
-        if not success:
-            # Fall back to solvePnP
-            success, rvec, tvec = cv2.solvePnP(
-                obj_pts, img_pts, K, dist,
-                flags=cv2.SOLVEPNP_ITERATIVE,
-            )
-
-        if not success:
-            print("[Picker] solvePnP failed.")
+        if not success or inliers is None:
+            print("[Picker] solvePnPRansac found no consensus — pose rejected.")
             return None
+
+        inlier_idx = np.asarray(inliers, dtype=np.int32).flatten()
+        n_in = int(inlier_idx.size)
+        if n_in < min_inliers:
+            print(f"[Picker] Only {n_in}/{n} RANSAC inlier(s) "
+                  f"(need ≥{min_inliers}) — pose rejected as unreliable.")
+            return None
+
+        # Refine the pose using ONLY the RANSAC inliers
+        obj_in = obj_pts[inlier_idx]
+        img_in = img_pts[inlier_idx]
+        try:
+            rvec, tvec = cv2.solvePnPRefineLM(obj_in, img_in, K, dist, rvec, tvec)
+        except cv2.error as exc:
+            print(f"[Picker] Inlier refinement skipped ({exc}).")
 
         self.rvec = rvec
         self.tvec = tvec
+        self.inlier_indices = inlier_idx
 
         cam = Camera()
         cam.set_from_rvec_tvec(rvec, tvec)
         self.computed_camera = cam
 
-        # Compute reprojection error for diagnostics
-        proj, _ = cv2.projectPoints(obj_pts, rvec, tvec, K, dist)
-        errs = np.linalg.norm(proj.reshape(-1, 2) - pts2d, axis=1)
-        print(f"[Picker] Pose computed. "
-              f"Mean reprojection error: {errs.mean():.2f} px  "
+        # Reprojection error over inliers only (the points actually trusted)
+        proj, _ = cv2.projectPoints(obj_in, rvec, tvec, K, dist)
+        errs = np.linalg.norm(
+            proj.reshape(-1, 2) - pts2d[inlier_idx], axis=1)
+        print(f"[Picker] Pose computed from {n_in}/{n} RANSAC inlier(s). "
+              f"Inlier reprojection error: mean {errs.mean():.2f} px "
               f"(max {errs.max():.2f} px)")
         print(f"  rvec={rvec.T.round(4)}")
         print(f"  tvec={tvec.T.round(4)}")
