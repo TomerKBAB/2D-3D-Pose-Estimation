@@ -1,8 +1,8 @@
 """
 OpenCV feature detection and descriptor matching for Part D.
 
-Primary stack: ORB + BFMatcher (knnMatch + Lowe ratio test).
-Fallback: SIFT when ORB is unavailable.
+Primary stack: SIFT + BFMatcher (knnMatch + Lowe ratio test).
+Fallback: ORB when SIFT is unavailable.
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ RATIO_TEST = 0.75
 SNAP_MAX_DIST = 15.0
 
 
-def create_detector(prefer_sift: bool = False):
+def create_detector(prefer_sift: bool = True):
     """
     Return (detector, norm_type) for BFMatcher.
     Raises RuntimeError if no detector is available.
@@ -38,7 +38,7 @@ def create_detector(prefer_sift: bool = False):
         return sift, cv2.NORM_L2
     except (AttributeError, cv2.error) as exc:
         raise RuntimeError(
-            "No feature detector available (ORB and SIFT both failed)."
+            "No feature detector available (SIFT and ORB both failed)."
         ) from exc
 
 
