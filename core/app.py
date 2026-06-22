@@ -45,6 +45,10 @@ class FeaturePhase:
     RUN = "RUN"
 
 
+# Lighting experiment: alt lighting in Feature RUN (set True for final version)
+FEATURE_RUN_ALT_LIGHTING = False
+
+
 class App:
     """Wires all subsystems together and drives the event loop."""
 
@@ -364,7 +368,7 @@ class App:
             return False
         self._save_feature_db()
         self._feature_phase = FeaturePhase.RUN
-        print("[App] Feature Mode RUN — alternate lighting ON; B: capture pose.")
+        print("[App] Feature Mode RUN — B: capture pose.")
         return True
 
     def _terrain_meta(self) -> dict:
@@ -590,7 +594,7 @@ class App:
             self.terrain, self.camera,
             vp_x, vp_y, vp_w, vp_h,
             sphere_trackers=self.sphere_trackers,
-            use_alt_lighting=True,
+            use_alt_lighting=FEATURE_RUN_ALT_LIGHTING,
         )
 
         kps, desc = feature_matcher.detect_and_compute(
@@ -750,7 +754,10 @@ class App:
             "show_tracker_markers": self._show_tracker_markers,
             "feature_phase": feat_label,
             "feature_phase_id": self._feature_phase,
-            "feature_run_lighting": self._feature_phase == FeaturePhase.RUN,
+            "feature_run_lighting": (
+                FEATURE_RUN_ALT_LIGHTING
+                and self._feature_phase == FeaturePhase.RUN
+            ),
             "feature_keypoints": ref_kps,
             "feature_keypoint_viewport": ref_kp_vp,
             "has_recorded_poses": bool(self.recorder.poses),
