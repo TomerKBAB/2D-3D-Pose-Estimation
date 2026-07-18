@@ -15,7 +15,7 @@
 - Keyboard: mode switches (R, B, F, V, Ctrl+R, P, C, T, O, X, N, M), playback stepping,
   ESC quit.
 - **\_capture_tracker_frame** — auto-pick + PnP when B pressed and recorder idle (Feature OFF).
-- **\_capture_feature_frame** — ORB match + PnP when B pressed in Feature RUN.
+- **\_capture_feature_frame** — descriptor match + PnP when B pressed in Feature RUN.
 - **\_register_feature_view** — grab frame + detect features (**V** in PRE).
 
 ## `core/feature_map.py`
@@ -53,7 +53,7 @@
 
 ## `picking/feature_matcher.py`
 
-- ORB/SIFT detector factory, detect/compute, BF knnMatch + Lowe ratio,
+- SIFT/ORB detector factory (SIFT primary), detect/compute, BF knnMatch + Lowe ratio,
   keypoint snap helper.
 
 ## `picking/picker.py`

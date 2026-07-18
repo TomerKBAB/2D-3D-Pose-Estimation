@@ -414,7 +414,7 @@ class App:
             self.feature_map.activate_view(self.feature_map.active_view_index)
 
     def _open_feature_view(self, index: int) -> bool:
-        """Move camera to reference view index, recompute ORB, show saved picks."""
+        """Move camera to reference view index, recompute keypoints, show saved picks."""
         views = self.feature_map.reference_views
         if not views:
             print("[App] No saved reference views — press V to register one.")

@@ -214,10 +214,10 @@ See [docs/trackers_mode.md](docs/trackers_mode.md) for details.
 
 ### Part D — 2D Feature Matching Mode
 
-Build a landmark map from ORB features in reference views, then estimate pose by
+Build a landmark map from SIFT feature keypoints in reference views, then estimate pose by
 descriptor matching at runtime. Press **F** to cycle Feature Mode (PRE → RUN).
 
-1. Press **F** → PRE; fly to a viewpoint → **V** (detect ORB features).
+1. Press **F** → PRE; fly to a viewpoint → **V** (detect feature keypoints).
 2. Press **P** → click keypoint in **Camera View**, then 3D point in **Global View**; repeat for ≥4 landmarks across views.
 3. Press **F** or **Enter** → RUN (alternate lighting enabled).
 4. Fly to new viewpoints → **B** captures true + computed poses via matching.
@@ -252,11 +252,11 @@ See [docs/playback_picks.md](docs/playback_picks.md) for details.
 │   ├── camera.py           6-DOF camera (quaternion)
 │   ├── terrain.py          Heightmap → mesh (VBO/IBO)
 │   ├── recorder.py         Pose bookmarks & playback
-│   ├── feature_map.py      ORB landmark database (Part D)
+│   ├── feature_map.py      SIFT landmark database (Part D)
 │   └── sphere_trackers.py  ID-colored 3D tracker spheres
 ├── picking/
 │   ├── picker.py           Color-picking FBO + solvePnP
-│   └── feature_matcher.py  ORB detect/match helpers
+│   └── feature_matcher.py  SIFT/ORB detect/match helpers
 ├── ui/
 │   └── renderer.py         Dual viewports + HUD
 └── utils/

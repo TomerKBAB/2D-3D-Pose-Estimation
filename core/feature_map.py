@@ -1,7 +1,7 @@
 """
 3D landmark database for Feature Matching Mode (Part D).
 
-Reference views hold in-memory ORB keypoints/descriptors (recomputed with V).
+Reference views hold in-memory SIFT/ORB keypoints/descriptors (recomputed with V).
 Landmarks link a descriptor row to a world-space 3D point from manual picking.
 """
 

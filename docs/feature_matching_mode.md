@@ -1,6 +1,7 @@
 # Feature Matching Mode (Part D)
 
-Automatic 2D–3D correspondences via ORB feature detection and descriptor matching.
+Automatic 2D–3D correspondences via SIFT feature detection and descriptor matching
+(ORB fallback when SIFT is unavailable).
 Part D of the mini-project spec.
 
 ## Overview
@@ -17,13 +18,13 @@ When Feature Mode is ON, idle **B** runs feature capture instead of tracker capt
 ## Pre phase — build landmark map
 
 1. Press **F** to enter PRE.
-2. Fly to a reference viewpoint → **V** registers the view (ORB detect + compute).
-3. Press **P** → for each landmark: click near a keypoint in **Camera View** (snaps to nearest ORB point), then click terrain in **Global View**.
+2. Fly to a reference viewpoint → **V** registers the view (SIFT detect + compute).
+3. Press **P** → for each landmark: click near a keypoint in **Camera View** (snaps to nearest keypoint), then click terrain in **Global View**.
 4. Repeat **V** at additional viewpoints; register landmarks from diverse views.
-5. Press **N** / **M** to step between saved reference views — the camera snaps to each view's pose, saved picks reappear (green crosses, red pillars), and ORB keypoints are recomputed (cyan dots). If no views exist yet, the terminal prints a message. Status bar shows `View: k/N`.
+5. Press **N** / **M** to step between saved reference views — the camera snaps to each view's pose, saved picks reappear (green crosses, red pillars), and feature keypoints are recomputed (cyan dots). If no views exist yet, the terminal prints a message. Status bar shows `View: k/N`.
 6. Press **F** again (or **Enter**) to enter RUN (requires ≥4 landmarks).
 
-Progress is auto-saved per heightmap (see [Persistence](#persistence) below). Press **V** or **N**/**M** at a saved viewpoint to reactivate it and recompute ORB overlays.
+Progress is auto-saved per heightmap (see [Persistence](#persistence) below). Press **V** or **N**/**M** at a saved viewpoint to reactivate it and recompute keypoint overlays.
 
 ## Persistence
 
@@ -40,18 +41,20 @@ PRE-phase landmark data is stored in JSON, one file per heightmap:
 - **Register view** (**V**) or **complete a landmark pick**: saves immediately.
 - **Leave PRE** (**F** to OFF or **Enter** to RUN): final save.
 
-Each saved reference view contains the camera pose and all 2D–3D picks (including per-landmark descriptors for RUN matching). View-level ORB keypoints (cyan dots) are not stored — **V** re-runs detection when you visit a saved viewpoint.
+Each saved reference view contains the camera pose and all 2D–3D picks (including per-landmark descriptors for RUN matching). View-level feature keypoints (cyan dots) are not stored — **V** re-runs detection when you visit a saved viewpoint. JSON includes `detector_name` (`SIFT` or `ORB`).
 
 ### Resuming work
 
 1. Enter PRE — prior views and landmarks are restored from JSON.
-2. Press **N** / **M** to browse saved reference views, or fly to a saved viewpoint and press **V** — green crosses and red pillars appear from saved picks; cyan ORB dots appear after ORB is recomputed.
+2. Press **N** / **M** to browse saved reference views, or fly to a saved viewpoint and press **V** — green crosses and red pillars appear from saved picks; cyan keypoint dots appear after detection is recomputed.
 3. WASD movement hides on-screen overlays temporarily; data remains in JSON. Press **V** or **N**/**M** to restore overlays.
 4. Snapping to an already-mapped keypoint is rejected (console warning).
 
-Older v1 JSON files with embedded view ORBs still load; ignored keypoints/descriptors are dropped on the next save.
+Older v1 JSON files with embedded view keypoints/descriptors still load; ignored keypoints/descriptors are dropped on the next save.
 
-Delete the JSON file to reset progress for that map. ORB and SIFT descriptors are not interchangeable — rebuild the map if the detector changes.
+**Detector mismatch:** If `detector_name` in the JSON does not match the current detector (e.g. map saved with ORB, app now uses SIFT), load is refused with a console message — descriptors are incompatible; register views and landmarks again, then re-save.
+
+Delete the JSON file to reset progress for that map.
 
 ## Run phase — match and estimate pose
 
@@ -71,7 +74,7 @@ sequenceDiagram
   participant Picker
   participant Recorder
 
-  App->>App: grab_camera_view + detect ORB
+  App->>App: grab_camera_view + detect features (SIFT)
   App->>FM: match_view(descriptors)
   FM-->>App: 2D-3D correspondences
   App->>Picker: set picks + compute_pose
@@ -80,8 +83,8 @@ sequenceDiagram
 
 ## Detector / matcher stack
 
-- **ORB** + **BFMatcher** (knnMatch, Lowe ratio 0.75) + **solvePnPRansac**
-- **SIFT** fallback if ORB creation fails or fewer than 4 matches after ORB
+- **SIFT** + **BFMatcher** (knnMatch, Lowe ratio 0.75) + **solvePnPRansac**
+- **ORB** fallback if SIFT creation fails (`cv2.ORB_create`, Hamming norm)
 
 ## Related docs
 
