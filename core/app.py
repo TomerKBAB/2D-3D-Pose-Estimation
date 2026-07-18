@@ -627,7 +627,8 @@ class App:
         print(f"[App] Computed position: {comp_pos.round(4)}")
         print(f"[App] Position error:    {err:.4f}")
 
-        self.recorder.bookmark_feature_pair(true_pose, computed_pose, {})
+        snapshot = self.picker.snapshot(vp_w, vp_h)
+        self.recorder.bookmark_feature_pair(true_pose, computed_pose, snapshot)
         self.picker.picks.clear()
         self.picker.trackers.clear()
         self.picker.clear_pending_pt2d()
