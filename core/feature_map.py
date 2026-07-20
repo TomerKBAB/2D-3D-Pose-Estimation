@@ -82,8 +82,13 @@ def _descriptor_dtype_from_list(rows: list) -> type:
     return np.uint8
 
 
-def _landmark_from_dict(data: dict, ref_view_index: int) -> Landmark:
-    desc_dtype = _descriptor_dtype_from_list(data["descriptor"])
+def _landmark_from_dict(
+    data: dict, ref_view_index: int, desc_dtype: type | None = None,
+) -> Landmark:
+    if desc_dtype is None:
+        # Fallback only: value-based sniffing is unreliable for SIFT, whose
+        # descriptor entries are float32 but commonly whole numbers.
+        desc_dtype = _descriptor_dtype_from_list(data["descriptor"])
     kp_uv = None
     if "kp_uv" in data:
         kp_uv = np.array(data["kp_uv"], dtype=np.float64)
@@ -457,10 +462,12 @@ class FeatureMap:
         self.clear()
         self.reference_views.clear()
 
+        desc_dtype = np.float32 if self.norm_type == cv2.NORM_L2 else np.uint8
+
         for vdata in data.get("reference_views", []):
             view_index = int(vdata["view_index"])
             picks = [
-                _landmark_from_dict(pd, view_index)
+                _landmark_from_dict(pd, view_index, desc_dtype)
                 for pd in vdata.get("picks", [])
             ]
             view = ReferenceView(
