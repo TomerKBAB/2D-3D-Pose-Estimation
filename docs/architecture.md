@@ -5,7 +5,7 @@ High-level structure of the application. For step-by-step flows, see:
 - [code_flow_explanation.md](code_flow_explanation.md) — heightmap → mesh → render loop
 - [picking_pose_flow.md](picking_pose_flow.md) — pick mode, FBO, solvePnP
 - [trackers_mode.md](trackers_mode.md) — automatic sphere correspondences
-- [feature_matching_mode.md](feature_matching_mode.md) — ORB feature matching (Part D)
+- [feature_matching_mode.md](feature_matching_mode.md) — SIFT/ORB feature matching (Part D)
 
 User controls and modes: [../README.md](../README.md).
 
@@ -19,16 +19,20 @@ flowchart TB
   app --> recorder[core/recorder.py]
   app --> picker[picking/picker.py]
   app --> spheres[core/sphere_trackers.py]
+  app --> featuremap[core/feature_map.py]
   app --> renderer[ui/renderer.py]
   picker --> terrain
   picker --> camera
+  featuremap --> matcher[picking/feature_matcher.py]
+  app --> matcher
   renderer --> terrain
   renderer --> camera
   renderer --> picker
 ```
 
 `main.py` creates the GLFW window (OpenGL 2.1 compatibility context), instantiates
-`App`, and runs the poll/render loop. `App` owns all subsystems and routes input.
+`App`, and runs the poll/render loop. `App` owns all subsystems (including
+`FeatureMap`, the Part D landmark database) and routes input.
 
 ## Application modes
 
@@ -52,9 +56,13 @@ Details: [trackers_mode.md](trackers_mode.md).
 
 ## Feature matching mode (Part D)
 
-**F** cycles Feature Mode (PRE/RUN). In PRE, **V** registers reference views and
-**P** maps ORB keypoints to 3D via picking. In RUN, idle **B** matches descriptors
-against the landmark DB and runs PnP. Alternate lighting applies in RUN.
+**F** cycles Feature Mode: OFF → PRE → RUN → OFF. In PRE, **V** registers reference
+views (`FeatureMap.register_view`, detect + compute) and **P** maps SIFT keypoints
+(ORB fallback if SIFT is unavailable, see `picking/feature_matcher.py`) to 3D via
+picking. Landmarks persist per-heightmap to `data/feature_maps/<map>.json`
+(`FeatureMap.save_to_json` / `load_from_json`). In RUN, idle **B** matches live
+descriptors against the landmark DB (`FeatureMap.match_view`) and runs PnP.
+Alternate lighting applies in RUN.
 
 Details: [feature_matching_mode.md](feature_matching_mode.md).
 
