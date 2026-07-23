@@ -9,7 +9,7 @@ alwaysApply: false
 - **Toggle:** **F** cycles Feature Mode: OFF → PRE → RUN → OFF. When Feature Mode is ON, idle **B** runs feature capture instead of tracker capture.
 - **Pre phase (FEATURE: PRE):**
   1. **V** — register current view: grab Camera View RGB, detect SIFT keypoints/descriptors.
-  2. **P** — pick landmarks: click Camera View (snaps to nearest keypoint) → Global View (3D terrain pick).
+  2. **P** — pick landmarks: click Camera View (snaps to nearest keypoint) → Global View (3D terrain pick). Cyan keypoint dots are drawn only while pick mode is on.
   3. Repeat **V** at multiple viewpoints; register ≥4 landmarks before entering RUN.
 - **Run phase (FEATURE: RUN):** **B** detects features, matches to landmark DB (BF + ratio test), runs PnP, stores true/computed pose pair.
 - **Detector stack:** SIFT primary (`cv2.SIFT_create`, L2 norm); fallback ORB if SIFT unavailable (`cv2.ORB_create`, Hamming norm).
