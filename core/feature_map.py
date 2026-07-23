@@ -72,18 +72,17 @@ def _landmark_to_dict(lm: Landmark) -> dict:
     return out
 
 
-def _descriptor_dtype_from_list(rows: list) -> type:
-    if not rows:
-        return np.uint8
-    first = rows[0]
-    sample = first[0] if isinstance(first, list) and first else first
-    if isinstance(sample, float) and not float(sample).is_integer():
+def _descriptor_dtype_for_detector(detector_name: str) -> type:
+    """SIFT descriptors are float32; ORB descriptors are uint8."""
+    if detector_name == "SIFT":
         return np.float32
     return np.uint8
 
 
-def _landmark_from_dict(data: dict, ref_view_index: int) -> Landmark:
-    desc_dtype = _descriptor_dtype_from_list(data["descriptor"])
+def _landmark_from_dict(
+    data: dict, ref_view_index: int, *, detector_name: str = "",
+) -> Landmark:
+    desc_dtype = _descriptor_dtype_for_detector(detector_name)
     kp_uv = None
     if "kp_uv" in data:
         kp_uv = np.array(data["kp_uv"], dtype=np.float64)
@@ -267,6 +266,7 @@ class FeatureMap:
             if lm.kp_index >= 0:
                 kp = view.keypoints[lm.kp_index]
                 lm.kp_pt2d = np.array([kp.pt[0], kp.pt[1]], dtype=np.float64)
+                lm.descriptor = view.descriptors[lm.kp_index].copy()
                 _set_landmark_uv(lm, view)
 
     def register_view(
@@ -460,7 +460,8 @@ class FeatureMap:
         for vdata in data.get("reference_views", []):
             view_index = int(vdata["view_index"])
             picks = [
-                _landmark_from_dict(pd, view_index)
+                _landmark_from_dict(
+                    pd, view_index, detector_name=self.detector_name)
                 for pd in vdata.get("picks", [])
             ]
             view = ReferenceView(

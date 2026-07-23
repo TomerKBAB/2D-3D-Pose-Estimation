@@ -54,11 +54,15 @@ python utils/generate_heightmap.py heightmap.raw 256
 
 ---
 
+
+
 ## Installation
 
 ```bash
 pip install -r requirements.txt
 ```
+
+
 
 ### Platform notes
 
@@ -76,18 +80,20 @@ sudo dnf install mesa-libGL freeglut-devel  # Fedora
 
 ---
 
+
+
 ## Application modes
 
 The app is always in one **interaction mode**. Recording is a separate
 **recorder state** that can be active while you navigate.
 
 
-| Mode / state  | Enter                          | Exit                 | What you can do                                                                         | Movement keys              |
-| ------------- | ------------------------------ | -------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
-| **NAVIGATE**  | Default; exit PICK with **P**  | —                    | Fly, record (**R** / **B**), enter pick (**P**), enter trackers (**I**)                 | Enabled                    |
-| **TRACKERS**  | **I** (from navigate, idle)    | **I**                | **B** capture, **N** / **M** step, **T** diff                                           | Enabled                    |
-| **RECORDING** | **R** (from navigate)          | **R** again          | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
-| **PLAYBACK**  | **Ctrl+R** (needs saved poses) | **Ctrl+R**           | **←/→** or **Page Up/Page Down** step poses; **P** to pick per pose | Disabled                   |
+| Mode / state  | Enter                             | Exit                                                                   | What you can do                                                                         | Movement keys              |
+| ------------- | --------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
+| **NAVIGATE**  | Default; exit PICK with **P**     | —                                                                      | Fly, record (**R** / **B**), enter pick (**P**), enter trackers (**I**)                 | Enabled                    |
+| **TRACKERS**  | **I** (from navigate, idle)       | **I**                                                                  | **B** capture, **N** / **M** step, **T** diff                                           | Enabled                    |
+| **RECORDING** | **R** (from navigate)             | **R** again                                                            | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
+| **PLAYBACK**  | **Ctrl+R** (needs saved poses)    | **Ctrl+R**                                                             | **←/→** or **Page Up/Page Down** step poses; **P** to pick per pose                     | Disabled                   |
 | **PICK**      | **P** (works during playback too) | **P** (clears picks in navigate; preserves per-pose picks in playback) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
 
 
@@ -96,6 +102,8 @@ do not run.
 
 ---
 
+
+
 ## Controls
 
 Keys work as listed unless your mode disables movement (see table above).
@@ -103,44 +111,48 @@ Keys work as listed unless your mode disables movement (see table above).
 ### Navigation (NAVIGATE and while RECORDING)
 
 
-| Key                       | Action                                               |
-| ------------------------- | ---------------------------------------------------- |
-| **W / S**                 | Move forward / backward (XZ plane; height unchanged) |
-| **A / D** or **Q / E**    | Strafe left / right                                  |
-| **← / →**                 | Yaw left / right                                     |
-| **↑ / ↓**                 | Pitch up / down                                      |
-| **Page Up / Page Down**   | Move up / down                                       |
-| `**,` / `.`** (`<` / `>`) | Move down / up (alternate)                           |
-| **Scroll** (Global View)  | Zoom toward cursor (orbit or drone-angle mode; hover left 3D view) |
-| **Home**                  | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
-| **Drone btn** (Global HUD)| Snap Global View to drone angle; returns to orbit when drone moves |
-| **R**                     | Toggle recording on / off                            |
-| **B**                     | Bookmark pose while recording; feature capture (F+RUN) |
-| **I**                     | Toggle Trackers mode (from Navigate, recorder idle)  |
-| **F**                     | Cycle Feature Mode: OFF → PRE → RUN → OFF |
-| **V**                     | Register reference view (Feature PRE only) |
-| **N / M**                 | Step feature timesteps (Feature PRE/RUN) |
-| **Ctrl+R**                | Enter playback (if poses exist)                      |
-| **P**                     | Toggle pick mode                                     |
-| **ESC**                   | Quit                                                 |
+| Key                        | Action                                                                 |
+| -------------------------- | ---------------------------------------------------------------------- |
+| **W / S**                  | Move forward / backward (XZ plane; height unchanged)                   |
+| **A / D** or **Q / E**     | Strafe left / right                                                    |
+| **← / →**                  | Yaw left / right                                                       |
+| **↑ / ↓**                  | Pitch up / down                                                        |
+| **Page Up / Page Down**    | Move up / down                                                         |
+| `**,` / `.`** (`<` / `>`)  | Move down / up (alternate)                                             |
+| **Scroll** (Global View)   | Zoom toward cursor (orbit or drone-angle mode; hover left 3D view)     |
+| **Home**                   | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
+| **Drone btn** (Global HUD) | Snap Global View to drone angle; returns to orbit when drone moves     |
+| **R**                      | Toggle recording on / off                                              |
+| **B**                      | Bookmark pose while recording; feature capture (F+RUN)                 |
+| **I**                      | Toggle Trackers mode (from Navigate, recorder idle)                    |
+| **F**                      | Cycle Feature Mode: OFF → PRE → RUN → OFF                              |
+| **V**                      | Register reference view (Feature PRE only)                             |
+| **N / M**                  | Step feature timesteps (Feature PRE/RUN)                               |
+| **Ctrl+R**                 | Enter playback (if poses exist)                                        |
+| **P**                      | Toggle pick mode                                                       |
+| **ESC**                    | Quit                                                                   |
+
+
 
 
 ### Trackers (TRACKERS mode)
 
 
-| Key                       | Action                                               |
-| ------------------------- | ---------------------------------------------------- |
-| **W / S**                 | Move forward / backward                              |
-| **A / D** or **Q / E**    | Strafe left / right                                  |
-| **← / →**                 | Yaw left / right                                     |
-| **↑ / ↓**                 | Pitch up / down                                      |
-| **Page Up / Page Down**   | Move up / down                                       |
-| `**,` / `.`**             | Move down / up (alternate)                           |
-| **B**                     | Auto-pick spheres + PnP capture                      |
-| **N / M**                 | Step tracker captures forward / back                 |
-| **T**                     | Toggle true vs estimated view diff overlay           |
-| **I**                     | Exit Trackers mode → NAVIGATE                        |
-| **ESC**                   | Quit                                                 |
+| Key                     | Action                                     |
+| ----------------------- | ------------------------------------------ |
+| **W / S**               | Move forward / backward                    |
+| **A / D** or **Q / E**  | Strafe left / right                        |
+| **← / →**               | Yaw left / right                           |
+| **↑ / ↓**               | Pitch up / down                            |
+| **Page Up / Page Down** | Move up / down                             |
+| `**,` / `.`**           | Move down / up (alternate)                 |
+| **B**                   | Auto-pick spheres + PnP capture            |
+| **N / M**               | Step tracker captures forward / back       |
+| **T**                   | Toggle true vs estimated view diff overlay |
+| **I**                   | Exit Trackers mode → NAVIGATE              |
+| **ESC**                 | Quit                                       |
+
+
 
 
 ### Playback (PLAYBACK mode)
@@ -153,25 +165,31 @@ Keys work as listed unless your mode disables movement (see table above).
 | **Ctrl+R**              | Exit playback → NAVIGATE             |
 
 
+
+
 ### Picking & pose (PICK mode, plus global keys)
 
 
-| Key                        | Action                                         |
-| -------------------------- | ---------------------------------------------- |
-| **P**                      | Exit pick mode → NAVIGATE (clears all picks)   |
-| **Left-click Camera View** | Set 2D image point (yellow marker)             |
-| **Left-click Global View** | Set matching 3D terrain point (completes pair) |
+| Key                        | Action                                                   |
+| -------------------------- | -------------------------------------------------------- |
+| **P**                      | Exit pick mode → NAVIGATE (clears all picks)             |
+| **Left-click Camera View** | Set 2D image point (yellow marker)                       |
+| **Left-click Global View** | Set matching 3D terrain point (completes pair)           |
 | **Drone btn** (Global HUD) | Snap drone-angle view; returns to orbit when drone moves |
-| **C**                      | Compute pose from picks (needs ≥4)             |
-| **X**                      | Clear all picks                                |
-| **T**                      | Toggle true vs estimated view diff overlay     |
-| **O**                      | Toggle center crosshair in Camera View         |
-| **ESC**                    | Quit                                           |
+| **C**                      | Compute pose from picks (needs ≥4)                       |
+| **X**                      | Clear all picks                                          |
+| **T**                      | Toggle true vs estimated view diff overlay               |
+| **O**                      | Toggle center crosshair in Camera View                   |
+| **ESC**                    | Quit                                                     |
 
 
 ---
 
+
+
 ## Workflows
+
+
 
 ### Part A — Record and play back a path
 
@@ -192,6 +210,8 @@ The Global View shows a green path line and yellow markers for bookmarks.
 4. Press **C** to run pose estimation.
 5. In the Global View, compare green (true) and orange (estimated) camera glyphs.
 6. Press **T** in pick mode (or after computing) for a pixel diff overlay in Camera View.
+
+
 
 ### Part C — Trackers mode (automatic correspondences)
 
@@ -240,6 +260,8 @@ See [docs/playback_picks.md](docs/playback_picks.md) for details.
 
 ---
 
+
+
 ## Project layout
 
 ```
@@ -265,6 +287,8 @@ See [docs/playback_picks.md](docs/playback_picks.md) for details.
 ```
 
 ---
+
+
 
 ## Dependencies
 
