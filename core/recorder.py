@@ -144,6 +144,12 @@ class Recorder:
         print(f"[Recorder] Feature capture {n} saved "
               f"(true + computed pose).")
 
+    def clear_feature_captures(self):
+        self.feature_true_poses.clear()
+        self.feature_computed_poses.clear()
+        self.feature_snapshots.clear()
+        self._feature_index = 0
+
     def step_feature_forward(self, camera, picker) -> bool:
         if not self.feature_true_poses:
             return False

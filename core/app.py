@@ -354,11 +354,11 @@ class App:
                 print("[App] Staying in PRE — register ≥4 landmarks first.")
         else:
             self._save_feature_db()
-            self.picker.picks.clear()
-            self.picker.trackers.clear()
-            self.picker.clear_pending_pt2d()
+            self.recorder.clear_feature_captures()
+            self.picker.clear()
             self._show_tracker_markers = False
             self.feature_map.clear_pending()
+            self._feature_reviewing = False
             self._feature_phase = FeaturePhase.OFF
             print("[App] Feature Mode OFF.")
 
@@ -738,13 +738,10 @@ class App:
         ref_kp_vp = None
         if self._feature_phase == FeaturePhase.PRE:
             view = self.feature_map.active_view
-            if view is not None:
-                pose = self.camera.get_pose()
-                if (self.mode == AppMode.PICK
-                        or self._poses_match(pose, view.pose)):
-                    ref_kps = view.keypoints
-                    if view.viewport_w > 0 and view.viewport_h > 0:
-                        ref_kp_vp = (view.viewport_w, view.viewport_h)
+            if view is not None and self.mode == AppMode.PICK:
+                ref_kps = view.keypoints
+                if view.viewport_w > 0 and view.viewport_h > 0:
+                    ref_kp_vp = (view.viewport_w, view.viewport_h)
 
         state = {
             "mode":         self.mode,
