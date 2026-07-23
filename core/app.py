@@ -354,11 +354,11 @@ class App:
                 print("[App] Staying in PRE — register ≥4 landmarks first.")
         else:
             self._save_feature_db()
-            self.picker.picks.clear()
-            self.picker.trackers.clear()
-            self.picker.clear_pending_pt2d()
+            self.recorder.clear_feature_captures()
+            self.picker.clear()
             self._show_tracker_markers = False
             self.feature_map.clear_pending()
+            self._feature_reviewing = False
             self._feature_phase = FeaturePhase.OFF
             print("[App] Feature Mode OFF.")
 
