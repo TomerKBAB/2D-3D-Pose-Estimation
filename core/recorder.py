@@ -63,15 +63,38 @@ class Recorder:
 
     # state transitions
 
-    def toggle_record(self):
+    def start_recording(self):
+        """IDLE → RECORDING."""
+        if self.state == RecorderState.PLAYBACK:
+            print("[Recorder] Exit playback before recording.")
+            return
         if self.state == RecorderState.RECORDING:
-            self.state = RecorderState.IDLE
-            print(f"[Recorder] Stopped. {len(self.poses)} pose(s) saved.")
+            return
+        self.state = RecorderState.RECORDING
+        print("[Recorder] Recording started. Press B to bookmark a pose.")
+
+    def stop_recording(self):
+        """RECORDING → IDLE."""
+        if self.state != RecorderState.RECORDING:
+            return
+        self.state = RecorderState.IDLE
+        print(f"[Recorder] Stopped. {len(self.poses)} pose(s) saved.")
+
+    def toggle_record(self):
+        """Legacy toggle — prefer start_recording / stop_recording."""
+        if self.state == RecorderState.RECORDING:
+            self.stop_recording()
+        elif self.state == RecorderState.IDLE:
+            self.start_recording()
         else:
-            self.state = RecorderState.RECORDING
-            print("[Recorder] Recording started. Press B to bookmark a pose.")
+            print("[Recorder] Cannot toggle record while in playback.")
 
     def enter_playback(self):
+        if self.state == RecorderState.PLAYBACK:
+            return
+        if self.state != RecorderState.RECORDING:
+            print("[Recorder] Start recording (R) before playback (Ctrl+R).")
+            return
         if not self.poses:
             print("[Recorder] No poses to play back.")
             return

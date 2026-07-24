@@ -6,7 +6,7 @@ alwaysApply: false
 # Feature Matching Mode (Part D)
 
 - **Goal:** Build a 3D landmark map from SIFT feature keypoints in reference views, then estimate camera pose at runtime by descriptor matching.
-- **Toggle:** **F** cycles Feature Mode: OFF → PRE → RUN → OFF. When Feature Mode is ON, idle **B** runs feature capture instead of tracker capture.
+- **Toggle:** **F** enters PRE from Navigation; **Enter** advances PRE → RUN; **F** exits PRE/RUN to Navigation. When Feature RUN is active, idle **B** runs feature capture instead of tracker capture.
 - **Pre phase (FEATURE: PRE):**
   1. **V** — register current view: grab Camera View RGB, detect SIFT keypoints/descriptors.
   2. **P** — pick landmarks: click Camera View (snaps to nearest keypoint) → Global View (3D terrain pick). Cyan keypoint dots are drawn only while pick mode is on.
