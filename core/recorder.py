@@ -203,8 +203,12 @@ class Recorder:
         Draw the recorded path in the Global View:
           • Small yellow spheres at each saved position.
           • Green line connecting consecutive poses.
+
+        Visible only while recording or in playback; poses stay saved in IDLE.
         """
         if not self.poses:
+            return
+        if self.state not in (RecorderState.RECORDING, RecorderState.PLAYBACK):
             return
 
         positions = np.array([p["position"] for p in self.poses],
