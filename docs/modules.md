@@ -6,14 +6,20 @@
 - Optional CLI: `python main.py <heightmap>` sets `HEIGHTMAP_PATH` for `Terrain`.
 - Registers resize/key/mouse callbacks on `App`; runs update/render loop.
 
+## `core/app_state.py`
+
+- **composite_state** / **composite_state_from** — map runtime fields to flow-chart states.
+- **can_transition** / **apply_transition** — validated keyboard transitions per `flow_chart.pdf`.
+- **TransitionAction** — `R`, `CTRL_R`, `P`, `I`, `F`, `ENTER`.
+
 ## `core/app.py`
 
 - **App** — wires `Terrain`, `Camera`, `Recorder`, `Picker`, `Renderer`,
   `SphereTrackers`, `FeatureMap`.
 - **AppMode** — `NAVIGATE`, `PLAYBACK`, `PICK`.
-- **FeaturePhase** — `OFF`, `PRE`, `RUN` (Part D, toggled with **F**).
-- Keyboard: mode switches (R, B, F, V, Ctrl+R, P, C, T, O, X, N, M), playback stepping,
-  ESC quit.
+- **FeaturePhase** — `OFF`, `PRE`, `RUN` (Part D; **F** / **Enter** per flow chart).
+- Keyboard: mode switches routed through `core/app_state.py` (R, Ctrl+R, P, I, F, Enter),
+  plus B, V, C, T, O, X, N, M, playback stepping, ESC quit.
 - **\_capture_tracker_frame** — auto-pick + PnP when B pressed and recorder idle (Feature OFF).
 - **\_capture_feature_frame** — descriptor match + PnP when B pressed in Feature RUN.
 - **\_register_feature_view** — grab frame + detect features (**V** in PRE).

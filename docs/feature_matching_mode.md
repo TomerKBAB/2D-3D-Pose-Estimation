@@ -6,7 +6,7 @@ Part D of the mini-project spec.
 
 ## Overview
 
-**F** cycles Feature Mode: OFF → PRE → RUN → OFF.
+**F** enters Feature PRE from Navigation; **Enter** advances PRE → RUN (requires ≥4 landmarks); **F** exits PRE or RUN back to Navigation.
 
 | Phase | HUD | Lighting |
 | ----- | --- | -------- |
@@ -22,7 +22,7 @@ When Feature Mode is ON, idle **B** runs feature capture instead of tracker capt
 3. Press **P** → for each landmark: click near a keypoint in **Camera View** (snaps to nearest keypoint), then click terrain in **Global View**.
 4. Repeat **V** at additional viewpoints; register landmarks from diverse views.
 5. Press **N** / **M** to step between saved reference views — the camera snaps to each view's pose and saved picks reappear (green crosses, red pillars). Feature keypoints are recomputed in memory but cyan dots are shown only while pick mode (**P**) is on. If no views exist yet, the terminal prints a message. Status bar shows `View: k/N`.
-6. Press **F** again (or **Enter**) to enter RUN (requires ≥4 landmarks).
+6. Press **Enter** to enter RUN (requires ≥4 landmarks). Press **F** to exit PRE back to Navigation.
 
 Progress is auto-saved per heightmap (see [Persistence](#persistence) below). Press **V** or **N**/**M** at a saved viewpoint to reactivate it and restore pick overlays; press **P** to show keypoint dots for landmark picking.
 

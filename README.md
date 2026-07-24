@@ -91,10 +91,10 @@ The app is always in one **interaction mode**. Recording is a separate
 | Mode / state  | Enter                             | Exit                                                                   | What you can do                                                                         | Movement keys              |
 | ------------- | --------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
 | **NAVIGATE**  | Default; exit PICK with **P**     | —                                                                      | Fly, record (**R** / **B**), enter pick (**P**), enter trackers (**I**)                 | Enabled                    |
-| **TRACKERS**  | **I** (from navigate, idle)       | **I**                                                                  | **B** capture, **N** / **M** step, **T** diff                                           | Enabled                    |
-| **RECORDING** | **R** (from navigate)             | **R** again                                                            | **B** bookmarks current pose                                                            | Enabled (same as navigate) |
-| **PLAYBACK**  | **Ctrl+R** (needs saved poses)    | **Ctrl+R**                                                             | **←/→** or **Page Up/Page Down** step poses; **P** to pick per pose                     | Disabled                   |
-| **PICK**      | **P** (works during playback too) | **P** (clears picks in navigate; preserves per-pose picks in playback) | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
+| **TRACKERS**  | **I** (from Navigation)           | **I**                                                                  | **B** capture, **N** / **M** step, **T** diff                                           | Enabled                    |
+| **RECORDING** | **R** (from Navigation)           | **R** again                                                            | **B** bookmarks current pose; **Ctrl+R** enters playback (needs bookmarks)              | Enabled (same as navigate) |
+| **PLAYBACK**  | **Ctrl+R** (while recording)      | **R** → Record, then **R** → Navigation                              | **←/→** or **Page Up/Page Down** step poses; **P** for playback picking               | Disabled                   |
+| **PICK**      | **P** (from Navigation)           | **P** (clears picks)                                                   | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
 
 
 In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
@@ -122,14 +122,15 @@ Keys work as listed unless your mode disables movement (see table above).
 | **Scroll** (Global View)   | Zoom toward cursor (orbit or drone-angle mode; hover left 3D view)     |
 | **Home**                   | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
 | **Drone btn** (Global HUD) | Snap Global View to drone angle; returns to orbit when drone moves     |
-| **R**                      | Toggle recording on / off                                              |
-| **B**                      | Bookmark pose while recording; feature capture (F+RUN)                 |
-| **I**                      | Toggle Trackers mode (from Navigate, recorder idle)                    |
-| **F**                      | Cycle Feature Mode: OFF → PRE → RUN → OFF                              |
+| **R**                      | Toggle recording on / off (Navigation ↔ Record)                        |
+| **B**                      | Bookmark pose while recording; feature capture (Feature RUN)           |
+| **I**                      | Toggle Trackers mode (from Navigation only)                            |
+| **F**                      | Enter Feature PRE from Navigation; exit PRE/RUN back to Navigation       |
+| **Enter**                  | Advance Feature PRE → RUN (requires ≥4 landmarks)                      |
 | **V**                      | Register reference view (Feature PRE only)                             |
 | **N / M**                  | Step feature timesteps (Feature PRE/RUN)                               |
-| **Ctrl+R**                 | Enter playback (if poses exist)                                        |
-| **P**                      | Toggle pick mode                                                       |
+| **Ctrl+R**                 | Enter playback while recording (needs bookmarked poses)                  |
+| **P**                      | Toggle pick mode (from Navigation or playback)                         |
 | **ESC**                    | Quit                                                                   |
 
 
@@ -162,7 +163,8 @@ Keys work as listed unless your mode disables movement (see table above).
 | ----------------------- | ------------------------------------ |
 | **← / →**               | Previous / next bookmarked pose      |
 | **Page Up / Page Down** | Next / previous pose (same as ← / →) |
-| **Ctrl+R**              | Exit playback → NAVIGATE             |
+| **P**                   | Toggle playback picking              |
+| **R**                   | Return to Record                     |
 
 
 
@@ -235,11 +237,11 @@ See [docs/trackers_mode.md](docs/trackers_mode.md) for details.
 ### Part D — 2D Feature Matching Mode
 
 Build a landmark map from SIFT feature keypoints in reference views, then estimate pose by
-descriptor matching at runtime. Press **F** to cycle Feature Mode (PRE → RUN).
+descriptor matching at runtime. Press **F** to enter Feature PRE from Navigation.
 
 1. Press **F** → PRE; fly to a viewpoint → **V** (detect feature keypoints).
 2. Press **P** → click keypoint in **Camera View**, then 3D point in **Global View**; repeat for ≥4 landmarks across views.
-3. Press **F** or **Enter** → RUN (alternate lighting enabled).
+3. Press **Enter** → RUN (alternate lighting enabled). Press **F** to exit PRE or RUN.
 4. Fly to new viewpoints → **B** captures true + computed poses via matching.
 5. **N** / **M** step captures; **T** diff; Global View shows true vs computed paths.
 
@@ -249,7 +251,7 @@ See [docs/feature_matching_mode.md](docs/feature_matching_mode.md) for details.
 
 Per-pose picking during navigation playback (not part of the PDF spec):
 
-1. Record and enter playback as in Part A.
+1. Start recording (**R**), bookmark poses (**B**), enter playback with **Ctrl+R** while recording.
 2. Press **P** at a bookmarked pose to pick 2D–3D correspondences for that viewpoint.
 3. Press **C** to compute pose; picks and results are stored for the current pose.
 4. Step to another pose with **←/→** — picks for the previous pose are saved and hidden; the new pose shows its own picks (empty if none yet).

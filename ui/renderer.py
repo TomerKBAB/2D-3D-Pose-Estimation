@@ -729,19 +729,22 @@ class Renderer:
         "WASD move  arrows yaw/pitch  PgUp/PgDn up/down"
     )
     _MODE_HINTS = {
-        "recording": ("Recording",
-                      "WASD move  arrows yaw/pitch  PgUp/PgDn up/down  "
-                      "B bookmark"),
+        "record": ("Recording",
+                   "WASD move  arrows yaw/pitch  PgUp/PgDn up/down  "
+                   "B bookmark  Ctrl+R playback"),
         "playback": ("Playback",
-                     "←/→ step  PgUp/PgDn step  Ctrl+R exit  P pick"),
-        "pick": ("Pick",
-                 "click 2D  click 3D  C compute  X clear  T diff"),
+                     "←/→ step  PgUp/PgDn step  P pick  r → Record"),
+        "playback/picking": ("Playback pick",
+                             "click 2D  click 3D  C compute  X clear  "
+                             "T diff  P back to playback"),
+        "picking": ("Pick",
+                    "click 2D  click 3D  C compute  X clear  T diff  P off"),
         "trackers": ("Trackers",
                      "WASD move  B capture  C compute  N/M step  T diff  I off"),
-        "feature_pre": ("Feature",
-                        "V ref view  click 2D  click 3D  Enter run"),
-        "feature_run": ("Feature",
-                        "B capture  N/M step  T diff  Enter off"),
+        "feature/pre": ("Feature",
+                        "V ref view  P map landmark  N/M views  Enter → run  F off"),
+        "feature/run": ("Feature",
+                        "B capture  N/M step  T diff  F off"),
     }
     _GLOBAL_SEGMENTS = (
         ("I trackers", "trackers"),
@@ -751,40 +754,53 @@ class Renderer:
     )
 
     def _active_hud_group(self, state_info: dict) -> str:
+        chart = state_info.get("chart_state")
+        if chart:
+            if chart == "navigation":
+                return "navigate"
+            return chart
+
         mode = state_info.get("mode", "NAVIGATE")
         rec = state_info.get("record_state", "IDLE")
         feat_id = state_info.get("feature_phase_id", "OFF")
 
+        if mode == "PICK" and rec == "PLAYBACK":
+            return "playback/picking"
         if mode == "PICK":
-            return "pick"
+            return "picking"
         if mode == "TRACKERS":
             return "trackers"
         if feat_id == "PRE":
-            return "feature_pre"
+            return "feature/pre"
         if feat_id == "RUN":
-            return "feature_run"
+            return "feature/run"
         if rec == "PLAYBACK":
             return "playback"
         if rec == "RECORDING":
-            return "recording"
+            return "record"
         return "navigate"
 
     def _navigate_hints(self, state_info: dict) -> str:
-        hints = self._NAV_HINTS_BASE
-        if state_info.get("has_recorded_poses"):
-            hints += "  Ctrl+R playback"
-        return hints
+        return self._NAV_HINTS_BASE
 
     def _global_segment_active(self, seg_id: str, state_info: dict) -> bool:
+        chart = state_info.get("chart_state")
         if seg_id == "crosshair":
             return self._show_crosshair
         if seg_id == "trackers":
-            return state_info.get("mode") == "TRACKERS"
+            return chart == "trackers" if chart else (
+                state_info.get("mode") == "TRACKERS")
         if seg_id == "feature":
+            if chart:
+                return chart in ("feature/pre", "feature/run")
             return state_info.get("feature_phase_id") in ("PRE", "RUN")
         if seg_id == "pick":
+            if chart:
+                return chart in ("picking", "playback/picking")
             return state_info.get("mode") == "PICK"
         if seg_id == "record":
+            if chart:
+                return chart in ("record", "playback", "playback/picking")
             return state_info.get("record_state") in ("RECORDING", "PLAYBACK")
         return False
 

@@ -34,27 +34,29 @@ flowchart TB
 
 `App.mode` is one of `NAVIGATE`, `TRACKERS`, `PLAYBACK`, or `PICK` (`core/app.py`).
 
-`Recorder.state` is separate: `IDLE`, `RECORDING`, or `PLAYBACK`. You can record
-while navigating; playback sets `App.mode` to `PLAYBACK` and loads bookmarked poses
-into the user camera.
+`Recorder.state` is separate: `IDLE`, `RECORDING`, or `PLAYBACK`. Recording overlays
+Navigation (`App.mode` stays `NAVIGATE`). Playback is entered with **Ctrl+R** only while
+recording; **R** from playback returns to Record, then **R** again returns to Navigation.
+
+State transitions are enforced in `core/app_state.py` per `flow_chart.pdf`.
 
 Movement via held keys (`_handle_held_keys`) runs in `NAVIGATE` and `TRACKERS`
 (recording does not change `App.mode`).
 
 ## Trackers mode
 
-Press **I** from Navigate (recorder idle, Feature off) to enter `TRACKERS`.
+Press **I** from Navigation to enter `TRACKERS`.
 **B** runs automatic sphere picking from the Camera View color buffer, PnP, and
 stores true/computed pose pairs. **N** / **M** step tracker timesteps. **I** exits
-back to Navigate; pick, playback, recording, and Feature mode also auto-exit.
+back to Navigation.
 
 Details: [trackers_mode.md](trackers_mode.md).
 
 ## Feature matching mode (Part D)
 
-**F** cycles Feature Mode (PRE/RUN). In PRE, **V** registers reference views and
-**P** maps feature keypoints to 3D via picking. In RUN, idle **B** matches descriptors
-against the landmark DB and runs PnP. Alternate lighting applies in RUN.
+**F** enters Feature PRE from Navigation; **Enter** advances to RUN. In PRE, **V** registers
+reference views and **P** maps feature keypoints to 3D via picking. In RUN, idle **B** matches
+descriptors against the landmark DB and runs PnP. Alternate lighting applies in RUN.
 
 Details: [feature_matching_mode.md](feature_matching_mode.md).
 

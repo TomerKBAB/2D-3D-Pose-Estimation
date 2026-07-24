@@ -9,10 +9,10 @@ Application Modes
 -----------------
   NAVIGATE  – default; WASD/arrows/page keys move the camera; R records poses.
   TRACKERS  – I (from Navigate only); B auto-captures spheres + PnP; N/M step.
-  PLAYBACK  – Ctrl+R; Left/Right or Page Up/Down step recorded poses.
-  PICK      – P; manual 2D (Camera View) then 3D (Global View); C runs solvePnP.
+  PLAYBACK  – Ctrl+R from Record; Left/Right or Page Up/Down step recorded poses.
+  PICK      – P from Navigation or playback; manual 2D/3D picks; C runs solvePnP.
 
-Feature matching (F): PRE builds landmark map; RUN uses B for match + PnP.
+Feature matching (F): PRE builds landmark map; Enter advances to RUN; B captures in RUN.
 
 Movement keys are disabled in PLAYBACK, PICK, and while diff overlay (T) is on.
 """
@@ -27,6 +27,7 @@ from core.terrain  import Terrain
 from core.recorder import Recorder, RecorderState
 from core.sphere_trackers import SphereTrackers
 from core.feature_map import FeatureMap
+from core.app_state import TransitionAction, apply_transition, composite_state
 from picking.picker import Picker
 from picking import feature_matcher
 from ui.renderer    import Renderer
@@ -166,25 +167,9 @@ class App:
 
         if key == glfw.KEY_R:
             if ctrl:
-                if self.recorder.state == RecorderState.PLAYBACK:
-                    self._save_picks_for_pose(self.recorder.playback_index)
-                    self.recorder.exit_playback()
-                    self.mode = AppMode.NAVIGATE
-                else:
-                    self._exit_trackers_mode()
-                    self.recorder.enter_playback()
-                    if self.recorder.state == RecorderState.PLAYBACK:
-                        self.mode = AppMode.PLAYBACK
-                        if self.recorder.poses:
-                            self.camera.set_pose(self.recorder.poses[0])
-                            self._load_picks_for_pose(self.recorder.playback_index)
+                apply_transition(self, TransitionAction.CTRL_R)
             else:
-                self.recorder.toggle_record()
-                if self.recorder.state == RecorderState.IDLE:
-                    pass
-                else:
-                    self._exit_trackers_mode()
-                    self.mode = AppMode.NAVIGATE
+                apply_transition(self, TransitionAction.R)
 
         elif key == glfw.KEY_B:
             if self.recorder.state == RecorderState.RECORDING:
@@ -196,18 +181,17 @@ class App:
                     self._capture_tracker_frame()
 
         elif key == glfw.KEY_I:
-            self._toggle_trackers_mode()
+            apply_transition(self, TransitionAction.I)
 
         elif key == glfw.KEY_F:
-            self._cycle_feature_phase()
+            apply_transition(self, TransitionAction.F)
 
         elif key == glfw.KEY_V:
             if self._feature_phase == FeaturePhase.PRE:
                 self._register_feature_view()
 
         elif key == glfw.KEY_ENTER:
-            if self._feature_phase == FeaturePhase.PRE:
-                self._enter_feature_run()
+            apply_transition(self, TransitionAction.ENTER)
 
         elif key == glfw.KEY_N:
             if self.recorder.state != RecorderState.PLAYBACK:
@@ -248,26 +232,10 @@ class App:
                         self._show_tracker_markers = True
 
         elif key == glfw.KEY_P:
-            if self.mode == AppMode.PICK:
-                if self.recorder.state == RecorderState.PLAYBACK:
-                    self._save_picks_for_pose(self.recorder.playback_index)
-                    self.mode = AppMode.PLAYBACK
-                else:
-                    self.picker.clear()
-                    self.feature_map.clear_pending()
-                    self.mode = AppMode.NAVIGATE
-                print("[App] Pick mode OFF")
+            if self._feature_phase == FeaturePhase.PRE:
+                self._toggle_feature_pre_pick()
             else:
-                self._exit_trackers_mode()
-                self.mode = AppMode.PICK
-                self.picker.true_camera = Camera()
-                self.picker.true_camera.set_pose(self.camera.get_pose())
-                if self._feature_phase == FeaturePhase.PRE:
-                    print("[App] Feature pick ON — snap keypoint in Camera View, "
-                          "then Global View (3D).")
-                else:
-                    print("[App] Pick mode ON — click Camera View (2D), "
-                          "then Global View (3D).")
+                apply_transition(self, TransitionAction.P)
 
         elif key == glfw.KEY_C:
             _, _, vp_w, vp_h = self.renderer.camera_viewport
@@ -319,48 +287,19 @@ class App:
         self._show_tracker_markers = False
         self.mode = AppMode.NAVIGATE
 
-    def _toggle_trackers_mode(self):
-        if self.mode == AppMode.TRACKERS:
-            if self.renderer.show_diff:
-                self.renderer.toggle_diff()
-            self._show_tracker_markers = False
-            self.mode = AppMode.NAVIGATE
-            print("[App] Trackers mode OFF")
-            return
-
-        if self.mode != AppMode.NAVIGATE:
-            print("[App] Enter Trackers from Navigate mode.")
-            return
-        if self._feature_phase != FeaturePhase.OFF:
-            print("[App] Exit Feature mode first.")
-            return
-        if self.recorder.state != RecorderState.IDLE:
-            print("[App] Exit recording/playback before Trackers mode.")
-            return
-
-        self.mode = AppMode.TRACKERS
-        print("[App] Trackers mode ON")
-
-    def _cycle_feature_phase(self):
-        if self._feature_phase == FeaturePhase.OFF:
-            self._exit_trackers_mode()
-            self._feature_phase = FeaturePhase.PRE
-            self._feature_resumed = False
-            self._load_feature_db_on_pre()
-            print("[App] Feature Mode PRE — V: register view, P: map landmarks, "
-                  "N/M: step saved views.")
-        elif self._feature_phase == FeaturePhase.PRE:
-            if not self._enter_feature_run():
-                print("[App] Staying in PRE — register ≥4 landmarks first.")
-        else:
-            self._save_feature_db()
-            self.recorder.clear_feature_captures()
+    def _toggle_feature_pre_pick(self):
+        """In-mode landmark picking during feature PRE (not chart picking state)."""
+        if self.mode == AppMode.PICK:
             self.picker.clear()
-            self._show_tracker_markers = False
             self.feature_map.clear_pending()
-            self._feature_reviewing = False
-            self._feature_phase = FeaturePhase.OFF
-            print("[App] Feature Mode OFF.")
+            self.mode = AppMode.NAVIGATE
+            print("[App] Feature pick OFF")
+        else:
+            self.mode = AppMode.PICK
+            self.picker.true_camera = Camera()
+            self.picker.true_camera.set_pose(self.camera.get_pose())
+            print("[App] Feature pick ON — snap keypoint in Camera View, "
+                  "then Global View (3D).")
 
     def _enter_feature_run(self) -> bool:
         if self.feature_map.landmark_count < 4:
@@ -745,6 +684,7 @@ class App:
 
         state = {
             "mode":         self.mode,
+            "chart_state":  composite_state(self),
             "picks":        len(self.picker.picks),
             "pending_2d":   self.picker.pending_pt2d is not None,
             "record_state": self.recorder.state.name,

@@ -6,15 +6,15 @@ session (not written to disk).
 
 ## Workflow
 
-1. Record poses with **R** / **B** as usual, then enter playback with **Ctrl+R**.
+1. Press **R** to start recording, bookmark poses with **B**, then press **Ctrl+R** while still recording to enter playback.
 2. Step to a bookmark with **←/→** or **Page Up/Page Down**.
-3. Press **P** to enter pick mode at the current pose.
+3. Press **P** to enter playback picking at the current pose.
 4. Pick 2D (Camera View) then 3D (Global View) pairs; press **C** to compute pose.
 5. Step to another pose — the HUD shows that pose's pick count; previous picks
    are saved automatically.
 6. Step back — the earlier pose's picks (and computed camera glyph) are restored.
-7. Press **P** to leave pick mode; per-pose picks are kept.
-8. Press **Ctrl+R** to exit playback; per-pose data remains for the session.
+7. Press **P** to leave playback picking; per-pose picks are kept.
+8. Press **R** to return to Record, then **R** again to reach Navigation. Per-pose data remains for the session.
 
 ## Behavior
 
