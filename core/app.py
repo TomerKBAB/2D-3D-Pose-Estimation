@@ -461,6 +461,9 @@ class App:
         return dot > 1.0 - quat_eps
 
     def _calculated_reference_pose(self) -> dict | None:
+        if (self.recorder.state == RecorderState.PLAYBACK
+                and self.recorder.poses):
+            return self.recorder.poses[self.recorder.playback_index]
         if self.mode == AppMode.PICK and self.picker.true_camera is not None:
             return self.picker.true_camera.get_pose()
         if (self._feature_phase == FeaturePhase.RUN
