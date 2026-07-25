@@ -523,7 +523,6 @@ class Renderer:
             sphere_trackers.draw()
         disable_lighting()
 
-        in_feature_run = state_info.get("feature_phase_id") == "RUN"
         if self._should_draw_trackers(state_info):
             picker.draw_trackers(terrain.bbox()[0][1])
 
@@ -541,11 +540,7 @@ class Renderer:
             self.draw_feature_keypoints(ref_kps, x, y, w, h, ref_viewport=ref_vp)
 
         # 2D pick markers and center reticle overlay
-        show_markers = state_info.get("mode") == "PICK"
-        if state_info.get("mode") == "TRACKERS" and not in_feature_run:
-            show_markers = state_info.get("show_tracker_markers", False)
-        if in_feature_run:
-            show_markers = False
+        show_markers = self._should_draw_trackers(state_info)
         picker.draw_2d_markers(
             self.win_w, self.win_h, x, y, w, h, show=show_markers)
         if self._show_crosshair:
