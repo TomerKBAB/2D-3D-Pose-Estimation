@@ -8,7 +8,7 @@ Optional CLI: ``python main.py <heightmap>`` sets HEIGHTMAP_PATH for Terrain.
 
 Controls (summary; see README.md for full mode tables)
 ------------------------------------------------------
-Navigate: W/S forward-back, A/D or Q/E strafe, arrows yaw/pitch,
+Navigate: W/S forward-back, A/D strafe, arrows yaw/pitch,
           Page Up/Down or ,/. vertical, scroll zoom Global View,
           Home reset Global View,
           R record, I trackers mode, F feature mode,

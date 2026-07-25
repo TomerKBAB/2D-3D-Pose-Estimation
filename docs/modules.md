@@ -8,9 +8,13 @@
 
 ## `core/app_state.py`
 
-- **composite_state** / **composite_state_from** — map runtime fields to flow-chart states.
+- **composite_state** / **composite_state_from** — map runtime fields to nine flow-chart states (including `feature/pre_pick`).
 - **can_transition** / **apply_transition** — validated keyboard transitions per `flow_chart.pdf`.
+- **can_use_control** — per-state control matrix (state-only gate).
+- **evaluate_control** — state matrix plus runtime preconditions (diff, captures, views).
+- **ControlContext** — runtime snapshot passed to `evaluate_control()`.
 - **TransitionAction** — `R`, `CTRL_R`, `P`, `I`, `F`, `ENTER`.
+- **ControlAction** — movement, compute, diff, pose step, view step, mouse pick, etc.
 
 ## `core/app.py`
 
@@ -19,7 +23,8 @@
 - **AppMode** — `NAVIGATE`, `PLAYBACK`, `PICK`.
 - **FeaturePhase** — `OFF`, `PRE`, `RUN` (Part D; **F** / **Enter** per flow chart).
 - Keyboard: mode switches routed through `core/app_state.py` (R, Ctrl+R, P, I, F, Enter),
-  plus B, V, C, T, O, X, N, M, playback stepping, ESC quit.
+  plus B, V, C, T, O, X, N, M, playback stepping, ESC quit — contextual keys gated via
+  `_check_control()` → `evaluate_control()`.
 - **\_capture_tracker_frame** — auto-pick + PnP when B pressed and recorder idle (Feature OFF).
 - **\_capture_feature_frame** — descriptor match + PnP when B pressed in Feature RUN.
 - **\_register_feature_view** — grab frame + detect features (**V** in PRE).
