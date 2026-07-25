@@ -114,11 +114,10 @@ Keys work as listed unless your mode disables movement (see table above).
 | Key                        | Action                                                                 |
 | -------------------------- | ---------------------------------------------------------------------- |
 | **W / S**                  | Move forward / backward (XZ plane; height unchanged)                   |
-| **A / D** or **Q / E**     | Strafe left / right                                                    |
+| **A / D**                  | Strafe left / right                                                    |
 | **← / →**                  | Yaw left / right                                                       |
 | **↑ / ↓**                  | Pitch up / down                                                        |
 | **Page Up / Page Down**    | Move up / down                                                         |
-| `**,` / `.`** (`<` / `>`)  | Move down / up (alternate)                                             |
 | **Scroll** (Global View)   | Zoom toward cursor (orbit or drone-angle mode; hover left 3D view)     |
 | **Home**                   | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
 | **Drone btn** (Global HUD) | Snap Global View to drone angle; returns to orbit when drone moves     |
@@ -142,11 +141,10 @@ Keys work as listed unless your mode disables movement (see table above).
 | Key                     | Action                                     |
 | ----------------------- | ------------------------------------------ |
 | **W / S**               | Move forward / backward                    |
-| **A / D** or **Q / E**  | Strafe left / right                        |
+| **A / D**               | Strafe left / right                        |
 | **← / →**               | Yaw left / right                           |
 | **↑ / ↓**               | Pitch up / down                            |
 | **Page Up / Page Down** | Move up / down                             |
-| `**,` / `.`**           | Move down / up (alternate)                 |
 | **B**                   | Auto-pick spheres + PnP capture            |
 | **N / M**               | Step tracker captures forward / back       |
 | **T**                   | Toggle true vs estimated view diff overlay |

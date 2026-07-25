@@ -40,6 +40,9 @@ recording; **R** from playback returns to Record, then **R** again returns to Na
 
 State transitions are enforced in `core/app_state.py` per `flow_chart.pdf`.
 
+Per-state control matrix (keys, mouse, HUD) for all 9 chart states:
+[state_controls.md](state_controls.md).
+
 Movement via held keys (`_handle_held_keys`) runs in `NAVIGATE` and `TRACKERS`
 (recording does not change `App.mode`).
 

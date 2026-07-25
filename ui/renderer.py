@@ -742,7 +742,9 @@ class Renderer:
         "trackers": ("Trackers",
                      "WASD move  B capture  C compute  N/M step  T diff  I off"),
         "feature/pre": ("Feature",
-                        "V ref view  P map landmark  N/M views  Enter → run  F off"),
+                        "V ref view  Enter → run  P map landmark  F off"),
+        "feature/pre_pick": ("Feature pick",
+                             "click 2D  click 3D"),
         "feature/run": ("Feature",
                         "B capture  N/M step  T diff  F off"),
     }
@@ -771,6 +773,8 @@ class Renderer:
         if mode == "TRACKERS":
             return "trackers"
         if feat_id == "PRE":
+            if mode == "PICK":
+                return "feature/pre_pick"
             return "feature/pre"
         if feat_id == "RUN":
             return "feature/run"
@@ -792,11 +796,11 @@ class Renderer:
                 state_info.get("mode") == "TRACKERS")
         if seg_id == "feature":
             if chart:
-                return chart in ("feature/pre", "feature/run")
+                return chart in ("feature/pre", "feature/pre_pick", "feature/run")
             return state_info.get("feature_phase_id") in ("PRE", "RUN")
         if seg_id == "pick":
             if chart:
-                return chart in ("picking", "playback/picking")
+                return chart in ("picking", "playback/picking", "feature/pre_pick")
             return state_info.get("mode") == "PICK"
         if seg_id == "record":
             if chart:
