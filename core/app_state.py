@@ -335,6 +335,8 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
     if action == TransitionAction.R:
         if state == PLAYBACK:
             app._save_picks_for_pose(app.recorder.playback_index)
+            app.picker.clear()
+            app.feature_map.clear_pending()
             app.recorder.exit_playback()
             app.mode = AppMode.NAVIGATE
             app.recorder.start_recording()
@@ -371,6 +373,7 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
             app.mode = AppMode.PICK
             app.picker.true_camera = Camera()
             app.picker.true_camera.set_pose(app.camera.get_pose())
+            app._load_picks_for_pose(app.recorder.playback_index)
             print("[App] Playback pick ON — click Camera View (2D), "
                   "then Global View (3D).")
         elif state == FEATURE_PRE:
@@ -387,6 +390,7 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
         else:
             app._exit_trackers_mode()
             app.mode = AppMode.PICK
+            app.picker.clear()
             app.picker.true_camera = Camera()
             app.picker.true_camera.set_pose(app.camera.get_pose())
             print("[App] Pick mode ON — click Camera View (2D), "
