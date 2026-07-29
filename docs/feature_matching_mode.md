@@ -21,7 +21,7 @@ When Feature Mode is ON, idle **B** runs feature capture instead of tracker capt
 2. Fly to a reference viewpoint → **V** registers the view (SIFT detect + compute).
 3. Press **P** → for each landmark: click near a keypoint in **Camera View** (snaps to nearest keypoint), then click terrain in **Global View**.
 4. Repeat **V** at additional viewpoints; register landmarks from diverse views.
-5. Press **N** / **M** to step between saved reference views — the camera snaps to each view's pose and saved picks reappear (green crosses, red pillars). Feature keypoints are recomputed in memory but cyan dots are shown only while pick mode (**P**) is on. If no views exist yet, the terminal prints a message. Status bar shows `View: k/N`.
+5. Press **N** / **M** to step between saved reference views — the camera snaps to each view's pose and saved picks reappear (green crosses, red pillars). Feature keypoints are recomputed in memory but cyan dots are shown only while pick mode (**P**) is on. If no views exist yet, a message appears in the terminal and as a 2-second center-screen popup. Status bar shows `View: k/N`.
 6. Press **Enter** to enter RUN (requires ≥4 landmarks). Press **F** to exit PRE back to Navigation.
 
 Progress is auto-saved per heightmap (see [Persistence](#persistence) below). Press **V** or **N**/**M** at a saved viewpoint to reactivate it and restore pick overlays; press **P** to show keypoint dots for landmark picking.
@@ -48,18 +48,18 @@ Each saved reference view contains the camera pose and all 2D–3D picks (includ
 1. Enter PRE — prior views and landmarks are restored from JSON.
 2. Press **N** / **M** to browse saved reference views, or fly to a saved viewpoint and press **V** — green crosses and red pillars appear from saved picks. Press **P** to show cyan keypoint dots for snapping.
 3. WASD movement hides on-screen overlays temporarily; data remains in JSON. Press **V** or **N**/**M** to restore overlays.
-4. Snapping to an already-mapped keypoint is rejected (console warning).
+4. Snapping to an already-mapped keypoint is rejected (terminal + popup warning).
 
 Older v1 JSON files with embedded view keypoints/descriptors still load; ignored keypoints/descriptors are dropped on the next save.
 
-**Detector mismatch:** If `detector_name` in the JSON does not match the current detector (e.g. map saved with ORB, app now uses SIFT), load is refused with a console message — descriptors are incompatible; register views and landmarks again, then re-save.
+**Detector mismatch:** If `detector_name` in the JSON does not match the current detector (e.g. map saved with ORB, app now uses SIFT), load is refused with a terminal and popup message — descriptors are incompatible; register views and landmarks again, then re-save.
 
 Delete the JSON file to reset progress for that map.
 
 ## Run phase — match and estimate pose
 
 1. Fly to a new viewpoint → **B** captures true pose, matches features, runs PnP.
-2. The terminal prints true position, computed position, and position error. No 2D pick overlays are shown in RUN (PRE landmarks were mapped at other viewpoints).
+2. True position, computed position, and position error are printed to the terminal and shown in a 2-second center-screen popup. No 2D pick overlays are shown in RUN (PRE landmarks were mapped at other viewpoints).
 3. **Global View** shows true (green) vs computed (orange) camera paths and frustums for all captures.
 4. Move to another viewpoint and press **B** again to add another timestamp.
 5. **N** / **M** step between saved **B** captures — the camera snaps to that capture's true pose in both Global and Camera views. (In PRE, **N**/**M** step reference views instead; see [Pre phase](#pre-phase--build-landmark-map).)

@@ -13,6 +13,7 @@ from enum import Enum
 from typing import TYPE_CHECKING
 
 from core.recorder import RecorderState
+from utils.user_messages import notify
 
 if TYPE_CHECKING:
     from core.app import App
@@ -329,7 +330,7 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
         has_views=app.feature_map.view_count > 0,
     )
     if not allowed:
-        print(reason)
+        notify(reason)
         return True
 
     if action == TransitionAction.R:
@@ -363,36 +364,36 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
             app.picker.clear()
             app.feature_map.clear_pending()
             app.mode = AppMode.NAVIGATE
-            print("[App] Pick mode OFF")
+            notify("[App] Pick mode OFF")
         elif state == PLAYBACK_PICKING:
             app._save_picks_for_pose(app.recorder.playback_index)
             app.mode = AppMode.PLAYBACK
-            print("[App] Pick mode OFF")
+            notify("[App] Pick mode OFF")
         elif state == PLAYBACK:
             app._exit_trackers_mode()
             app.mode = AppMode.PICK
             app.picker.true_camera = Camera()
             app.picker.true_camera.set_pose(app.camera.get_pose())
             app._load_picks_for_pose(app.recorder.playback_index)
-            print("[App] Playback pick ON — click Camera View (2D), "
+            notify("[App] Playback pick ON — click Camera View (2D), "
                   "then Global View (3D).")
         elif state == FEATURE_PRE:
             app.mode = AppMode.PICK
             app._open_feature_view(0)
-            print("[App] Feature pick ON — snap keypoint in Camera View, "
+            notify("[App] Feature pick ON — snap keypoint in Camera View, "
                   "then Global View (3D).")
         elif state == FEATURE_PRE_PICK:
             app.picker.clear()
             app.feature_map.clear_pending()
             app.mode = AppMode.NAVIGATE
-            print("[App] Feature pick OFF")
+            notify("[App] Feature pick OFF")
         else:
             app._exit_trackers_mode()
             app.mode = AppMode.PICK
             app.picker.clear()
             app.picker.true_camera = Camera()
             app.picker.true_camera.set_pose(app.camera.get_pose())
-            print("[App] Pick mode ON — click Camera View (2D), "
+            notify("[App] Pick mode ON — click Camera View (2D), "
                   "then Global View (3D).")
         return True
 
@@ -402,10 +403,10 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
                 app.renderer.toggle_diff()
             app._show_tracker_markers = False
             app.mode = AppMode.NAVIGATE
-            print("[App] Trackers mode OFF")
+            notify("[App] Trackers mode OFF")
         else:
             app.mode = AppMode.TRACKERS
-            print("[App] Trackers mode ON")
+            notify("[App] Trackers mode ON")
         return True
 
     if action == TransitionAction.F:
@@ -414,18 +415,18 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
             app._feature_phase = FeaturePhase.PRE
             app._feature_resumed = False
             app._load_feature_db_on_pre()
-            print("[App] Feature Mode PRE — V: register view, P: map landmarks.")
+            notify("[App] Feature Mode PRE — V: register view, P: map landmarks.")
         elif state == FEATURE_PRE:
             app._save_feature_db()
             app._feature_phase = FeaturePhase.OFF
-            print("[App] Feature Mode OFF.")
+            notify("[App] Feature Mode OFF.")
         elif state == FEATURE_PRE_PICK:
             app._save_feature_db()
             app.picker.clear()
             app.feature_map.clear_pending()
             app.mode = AppMode.NAVIGATE
             app._feature_phase = FeaturePhase.OFF
-            print("[App] Feature Mode OFF.")
+            notify("[App] Feature Mode OFF.")
         else:
             app._save_feature_db()
             app.recorder.clear_feature_captures()
@@ -434,12 +435,12 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
             app.feature_map.clear_pending()
             app._feature_reviewing = False
             app._feature_phase = FeaturePhase.OFF
-            print("[App] Feature Mode OFF.")
+            notify("[App] Feature Mode OFF.")
         return True
 
     if action == TransitionAction.ENTER:
         if not app._enter_feature_run():
-            print("[App] Staying in PRE — register ≥4 landmarks first.")
+            notify("[App] Staying in PRE — register ≥4 landmarks first.")
         return True
 
     return False

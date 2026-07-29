@@ -13,6 +13,8 @@ import numpy as np
 from OpenGL.GL import *
 from OpenGL.GLU import *
 
+from utils.user_messages import notify
+
 
 def encode_id(i: int) -> tuple[float, float, float]:
     """Encode integer ID to normalized RGB for OpenGL color picking."""
@@ -63,7 +65,7 @@ class SphereTrackers:
             if len(positions) >= count:
                 break
 
-        print(f"[SphereTrackers] Placed {len(positions)} spheres on terrain.")
+        notify(f"[SphereTrackers] Placed {len(positions)} spheres on terrain.")
         return cls(positions, radius)
 
     def __len__(self) -> int:

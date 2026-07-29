@@ -10,6 +10,8 @@ from __future__ import annotations
 import cv2  # type: ignore
 import numpy as np
 
+from utils.user_messages import notify
+
 
 RATIO_TEST = 0.75
 SNAP_MAX_DIST = 15.0
@@ -25,13 +27,13 @@ def create_detector(prefer_sift: bool = True):
             sift = cv2.SIFT_create()
             return sift, cv2.NORM_L2
         except (AttributeError, cv2.error) as exc:
-            print(f"[FeatureMatcher] SIFT unavailable: {exc}")
+            notify(f"[FeatureMatcher] SIFT unavailable: {exc}")
 
     try:
         orb = cv2.ORB_create(nfeatures=500)
         return orb, cv2.NORM_HAMMING
     except (AttributeError, cv2.error) as exc:
-        print(f"[FeatureMatcher] ORB unavailable: {exc}")
+        notify(f"[FeatureMatcher] ORB unavailable: {exc}")
 
     try:
         sift = cv2.SIFT_create()

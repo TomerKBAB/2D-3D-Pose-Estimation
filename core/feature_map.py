@@ -15,6 +15,7 @@ import cv2  # type: ignore
 import numpy as np
 
 from picking import feature_matcher
+from utils.user_messages import notify
 
 _SCHEMA_VERSION = 2
 _SUPPORTED_SCHEMA_VERSIONS = (1, 2)
@@ -279,7 +280,7 @@ class FeatureMap:
     ) -> ReferenceView:
         """Detect features at a new pose, or reactivate an existing view."""
         if image_rgb is None:
-            print("[FeatureMap] image_rgb required to register a view.")
+            notify("[FeatureMap] image_rgb required to register a view.")
             raise ValueError("image_rgb required to register a view")
 
         if vp_w <= 0 or vp_h <= 0:
@@ -293,7 +294,7 @@ class FeatureMap:
             self.activate_view(existing.view_index)
             n_kp = len(existing.keypoints)
             n_picks = len(existing.picks)
-            print(f"[FeatureMap] View {existing.view_index + 1} reactivated "
+            notify(f"[FeatureMap] View {existing.view_index + 1} reactivated "
                   f"({n_picks} pick(s), {n_kp} keypoint(s) recomputed).")
             return existing
 
@@ -306,7 +307,7 @@ class FeatureMap:
         self._compute_view_features(view, image_rgb)
         self.reference_views.append(view)
         self._active_view_index = view.view_index
-        print(f"[FeatureMap] View {view.view_index + 1} registered: "
+        notify(f"[FeatureMap] View {view.view_index + 1} registered: "
               f"{len(view.keypoints)} keypoint(s) ({self.detector_name}).")
         return view
 
@@ -314,29 +315,29 @@ class FeatureMap:
         """Store descriptor for a snapped keypoint on the active reference view."""
         view = self.active_view
         if view is None:
-            print("[FeatureMap] Register a view with V first.")
+            notify("[FeatureMap] Register a view with V first.")
             return False
         if kp_index < 0 or kp_index >= len(view.keypoints):
-            print("[FeatureMap] Invalid keypoint index.")
+            notify("[FeatureMap] Invalid keypoint index.")
             return False
         if view.descriptors.size == 0:
-            print("[FeatureMap] No descriptors on active view.")
+            notify("[FeatureMap] No descriptors on active view.")
             return False
         if self._is_kp_mapped(view, kp_index):
-            print("[FeatureMap] Keypoint already mapped — pick another.")
+            notify("[FeatureMap] Keypoint already mapped — pick another.")
             return False
 
         self.pending_kp_index = kp_index
         self.pending_descriptor = view.descriptors[kp_index].copy()
         kp = view.keypoints[kp_index]
-        print(f"[FeatureMap] Keypoint ({kp.pt[0]:.0f}, {kp.pt[1]:.0f}) "
+        notify(f"[FeatureMap] Keypoint ({kp.pt[0]:.0f}, {kp.pt[1]:.0f}) "
               f"ready — click terrain in Global View.")
         return True
 
     def add_landmark(self, pt3d: np.ndarray) -> Landmark | None:
         """Complete landmark registration using pending descriptor + 3D point."""
         if self.pending_descriptor is None or self.pending_kp_index is None:
-            print("[FeatureMap] Snap to a keypoint in Camera View first.")
+            notify("[FeatureMap] Snap to a keypoint in Camera View first.")
             return None
 
         view = self.active_view
@@ -357,7 +358,7 @@ class FeatureMap:
         view.picks.append(lm)
         self._next_landmark_id += 1
         self.clear_pending()
-        print(f"[FeatureMap] Landmark #{lm.landmark_id} at {pt3d.round(3)} "
+        notify(f"[FeatureMap] Landmark #{lm.landmark_id} at {pt3d.round(3)} "
               f"(total {len(self.landmarks)}).")
         return lm
 
@@ -383,11 +384,11 @@ class FeatureMap:
         Returns list of {pt2d, pt3d} correspondences (OpenCV image coords).
         """
         if len(self.landmarks) < 4:
-            print(f"[FeatureMap] Need ≥4 landmarks, have {len(self.landmarks)}.")
+            notify(f"[FeatureMap] Need ≥4 landmarks, have {len(self.landmarks)}.")
             return []
 
         if query_descriptors.size == 0:
-            print("[FeatureMap] No features detected in current view.")
+            notify("[FeatureMap] No features detected in current view.")
             return []
 
         train = self._train_matrix()
@@ -415,7 +416,7 @@ class FeatureMap:
                 "pt3d": lm.pt3d.copy(),
             })
 
-        print(f"[FeatureMap] {len(correspondences)} match(es) from "
+        notify(f"[FeatureMap] {len(correspondences)} match(es) from "
               f"{len(query_keypoints)} keypoint(s) ({self.detector_name}).")
         return correspondences
 
@@ -443,12 +444,12 @@ class FeatureMap:
     def from_dict(self, data: dict) -> bool:
         version = data.get("version")
         if version not in _SUPPORTED_SCHEMA_VERSIONS:
-            print(f"[FeatureMap] Unsupported schema version {version!r}.")
+            notify(f"[FeatureMap] Unsupported schema version {version!r}.")
             return False
 
         saved_detector = data.get("detector_name", "")
         if saved_detector and saved_detector != self.detector_name:
-            print(f"[FeatureMap] Refusing to load map built with {saved_detector}; "
+            notify(f"[FeatureMap] Refusing to load map built with {saved_detector}; "
                   f"current detector is {self.detector_name}. "
                   f"Descriptors are incompatible — rebuild the map "
                   f"(register views + landmarks again) and re-save.")
@@ -496,10 +497,10 @@ class FeatureMap:
                 if os.path.exists(tmp_path):
                     os.remove(tmp_path)
                 raise
-            print(f"[FeatureMap] Saved to {path}.")
+            notify(f"[FeatureMap] Saved to {path}.")
             return True
         except OSError as exc:
-            print(f"[FeatureMap] Save failed: {exc}")
+            notify(f"[FeatureMap] Save failed: {exc}")
             return False
 
     def load_from_json(self, path: str, terrain_meta: dict) -> bool:
@@ -509,13 +510,13 @@ class FeatureMap:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
         except (OSError, json.JSONDecodeError) as exc:
-            print(f"[FeatureMap] Load failed: {exc}")
+            notify(f"[FeatureMap] Load failed: {exc}")
             return False
 
         saved_terrain = data.get("terrain", {})
         for key in ("width", "depth"):
             if saved_terrain.get(key) != terrain_meta.get(key):
-                print(f"[FeatureMap] Terrain {key} mismatch — skipping load.")
+                notify(f"[FeatureMap] Terrain {key} mismatch — skipping load.")
                 return False
 
         if not self.from_dict(data):
@@ -523,6 +524,6 @@ class FeatureMap:
 
         n_views = self.view_count
         n_lm = self.landmark_count
-        print(f"[FeatureMap] Resumed from {path}: "
+        notify(f"[FeatureMap] Resumed from {path}: "
               f"{n_views} view(s), {n_lm} landmark(s).")
         return True

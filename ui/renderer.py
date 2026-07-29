@@ -964,7 +964,53 @@ class Renderer:
         self._label(status, 6, 6, (0.85, 0.85, 0.85),
                     font=GLUT_BITMAP_HELVETICA_12)
 
+        toast = state_info.get("toast_message")
+        if toast:
+            self._render_toast(toast, w, h)
+
         glEnable(GL_DEPTH_TEST)
+
+    def _wrap_text(self, text: str, max_width: int, font) -> list[str]:
+        """Break text into lines that fit within max_width pixels."""
+        words = text.split()
+        if not words:
+            return [""]
+        lines: list[str] = []
+        current = ""
+        for word in words:
+            candidate = f"{current} {word}".strip() if current else word
+            if text_width(candidate, font) <= max_width:
+                current = candidate
+            else:
+                if current:
+                    lines.append(current)
+                current = word
+        if current:
+            lines.append(current)
+        return lines
+
+    def _render_toast(self, message: str, w: int, h: int):
+        """Center-screen popup for transient user feedback."""
+        font = GLUT_BITMAP_HELVETICA_12
+        pad = 12
+        line_h = 16
+        max_text_w = int(w * 0.7) - 2 * pad
+
+        lines = self._wrap_text(message, max_text_w, font)
+        text_w = max(text_width(line, font) for line in lines)
+        box_w = text_w + 2 * pad
+        box_h = len(lines) * line_h + 2 * pad
+
+        box_x = (w - box_w) // 2
+        box_y = (h - box_h) // 2
+
+        draw_hud_background(box_x, box_y, box_w, box_h, alpha=0.8)
+
+        text_x = box_x + pad
+        text_y = box_y + pad + (len(lines) - 1) * line_h
+        for line in lines:
+            self._label(line, text_x, text_y, (1.0, 1.0, 1.0), font)
+            text_y -= line_h
 
     @staticmethod
     def _label(text: str, x: int, y: int,
