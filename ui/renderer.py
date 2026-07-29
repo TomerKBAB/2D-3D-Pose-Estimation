@@ -989,8 +989,8 @@ class Renderer:
             lines.append(current)
         return lines
 
-    def _render_toast(self, message: str, w: int, h: int):
-        """Center-screen popup for transient user feedback."""
+    def _toast_layout(self, message: str, w: int, h: int) -> tuple[int, int, int, int]:
+        """Return toast box (x, y, width, height) in GL screen pixels."""
         font = GLUT_BITMAP_HELVETICA_12
         pad = 12
         line_h = 16
@@ -1000,9 +1000,26 @@ class Renderer:
         text_w = max(text_width(line, font) for line in lines)
         box_w = text_w + 2 * pad
         box_h = len(lines) * line_h + 2 * pad
-
         box_x = (w - box_w) // 2
         box_y = (h - box_h) // 2
+        return box_x, box_y, box_w, box_h
+
+    def hit_test_toast(self, gl_mx: int, gl_my: int,
+                       message: str, w: int, h: int) -> bool:
+        """True if (gl_mx, gl_my) is inside the center-screen toast."""
+        box_x, box_y, box_w, box_h = self._toast_layout(message, w, h)
+        return (box_x <= gl_mx < box_x + box_w
+                and box_y <= gl_my < box_y + box_h)
+
+    def _render_toast(self, message: str, w: int, h: int):
+        """Center-screen popup for transient user feedback."""
+        font = GLUT_BITMAP_HELVETICA_12
+        pad = 12
+        line_h = 16
+
+        box_x, box_y, box_w, box_h = self._toast_layout(message, w, h)
+        max_text_w = int(w * 0.7) - 2 * pad
+        lines = self._wrap_text(message, max_text_w, font)
 
         draw_hud_background(box_x, box_y, box_w, box_h, alpha=0.8)
 

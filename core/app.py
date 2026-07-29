@@ -41,7 +41,15 @@ from core.app_state import (
 from picking.picker import Picker
 from picking import feature_matcher
 from ui.renderer    import Renderer
-from utils.user_messages import current_message, notify
+from utils.user_messages import (
+    current_message,
+    dismiss_toast,
+    is_toast_persistent,
+    notify,
+    pause_toast,
+    resume_toast,
+    set_focus_pause,
+)
 
 
 class AppMode:
@@ -144,10 +152,21 @@ class App:
         elif action == glfw.RELEASE:
             self._pressed.discard(key)
 
+    def on_window_focus(self, window, focused):
+        if not current_message():
+            return
+        set_focus_pause(not focused)
+
     def on_mouse_button(self, window, button, action, mods):
         if button == glfw.MOUSE_BUTTON_LEFT and action == glfw.PRESS:
             mx, my = glfw.get_cursor_pos(self.window)
             gl_mx, gl_my = self._cursor_to_gl(mx, my)
+            toast = current_message()
+            if toast and is_toast_persistent():
+                fb_w, fb_h = glfw.get_framebuffer_size(self.window)
+                if self.renderer.hit_test_toast(gl_mx, gl_my, toast, fb_w, fb_h):
+                    dismiss_toast()
+                    return
             if self.renderer.hit_test_drone_button(gl_mx, gl_my):
                 self.renderer.toggle_global_drone_mode(self.camera)
                 mode = "ON" if self.renderer.global_drone_mode else "OFF"
@@ -690,6 +709,19 @@ class App:
         self._handle_held_keys()
         if self.renderer.check_exit_drone_on_move(self.camera):
             notify("[App] Global View drone angle OFF (drone moved).")
+        toast = current_message()
+        if toast:
+            fb_w, fb_h = glfw.get_framebuffer_size(self.window)
+            if fb_w > 0 and fb_h > 0:
+                if glfw.get_window_attrib(self.window, glfw.FOCUSED):
+                    mx, my = glfw.get_cursor_pos(self.window)
+                    gl_mx, gl_my = self._cursor_to_gl(mx, my)
+                    if self.renderer.hit_test_toast(gl_mx, gl_my, toast, fb_w, fb_h):
+                        pause_toast()
+                    else:
+                        resume_toast()
+                else:
+                    set_focus_pause(True)
 
     def render(self):
         self._sync_framebuffer_size()
