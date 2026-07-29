@@ -61,6 +61,7 @@ def main():
     glfw.set_key_callback(window, app.on_key)
     glfw.set_mouse_button_callback(window, app.on_mouse_button)
     glfw.set_scroll_callback(window, app.on_scroll)
+    glfw.set_window_focus_callback(window, app.on_window_focus)
 
     # main loop
     while not glfw.window_should_close(window):

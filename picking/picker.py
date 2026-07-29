@@ -24,6 +24,8 @@ import cv2 # type: ignore
 from OpenGL.GL import *
 from OpenGL.GLU import *
 
+from utils.user_messages import notify
+
 from core.camera import Camera
 
 
@@ -89,7 +91,7 @@ class Picker:
 
         status = glCheckFramebufferStatus(GL_FRAMEBUFFER)
         if status != GL_FRAMEBUFFER_COMPLETE:
-            print(f"[Picker] FBO not complete: {status:#010x}")
+            notify(f"[Picker] FBO not complete: {status:#010x}")
 
         glBindFramebuffer(GL_FRAMEBUFFER, 0)
 
@@ -151,7 +153,7 @@ class Picker:
 
         face_idx = int(r) | (int(g) << 8) | (int(b) << 16)
         if face_idx >= len(terrain.indices):
-            print(f"[Picker] Face index {face_idx} out of range.")
+            notify(f"[Picker] Face index {face_idx} out of range.")
             return None
 
         return face_idx
@@ -314,7 +316,7 @@ class Picker:
         self.set_pending_pt2d(
             np.array([float(local_x), cv_y], dtype=np.float64),
             viewport_w, viewport_h)
-        print(f"[Picker] 2D point set ({self.pending_pt2d[0]:.0f}, "
+        notify(f"[Picker] 2D point set ({self.pending_pt2d[0]:.0f}, "
               f"{self.pending_pt2d[1]:.0f}) — click terrain in Global View.")
         return True
 
@@ -326,7 +328,7 @@ class Picker:
                 fov_deg: float | None = None) -> bool:
         """Complete a correspondence using pending 2D + Global View 3D click."""
         if self.pending_pt2d is None:
-            print("[Picker] Pick a 2D point in Camera View first.")
+            notify("[Picker] Pick a 2D point in Camera View first.")
             return False
 
         face_idx = self._pick_face_at_pixel(
@@ -335,7 +337,7 @@ class Picker:
             apply_view, terrain, fov_deg=fov_deg,
         )
         if face_idx is None:
-            print("[Picker] No terrain under cursor in Global View.")
+            notify("[Picker] No terrain under cursor in Global View.")
             return False
 
         pt3d = terrain.get_face_center(face_idx)
@@ -345,7 +347,7 @@ class Picker:
         pick = self._make_pick(pt2d, pt3d, viewport_w, viewport_h)
         self.picks.append(pick)
         self.trackers.append(pt3d.copy())
-        print(f"[Picker] Pick #{len(self.picks)}: "
+        notify(f"[Picker] Pick #{len(self.picks)}: "
               f"2D=({pt2d[0]:.0f},{pt2d[1]:.0f})  "
               f"3D={pt3d.round(3)}")
         return True
@@ -409,7 +411,7 @@ class Picker:
             self.tvec = None
             self.inlier_indices = None
             if not quiet:
-                print("[Picker] Picks cleared.")
+                notify("[Picker] Picks cleared.")
             return
 
         self.picks = []
@@ -522,7 +524,7 @@ class Picker:
         mask = ~((r == 255) & (g == 255) & (b == 255))
 
         if not np.any(mask):
-            print("[Picker] No tracker spheres visible in Camera View.")
+            notify("[Picker] No tracker spheres visible in Camera View.")
             return 0
 
         ids_full = (
@@ -544,7 +546,7 @@ class Picker:
             self.picks.append(self._make_pick(
                 np.array([cx, cv_y], dtype=np.float64), pt3d, vp_w, vp_h))
 
-        print(f"[Picker] Auto-picked {len(self.picks)} sphere(s) from color buffer.")
+        notify(f"[Picker] Auto-picked {len(self.picks)} sphere(s) from color buffer.")
         return len(self.picks)
 
     def set_correspondences(self, correspondences: list[dict], *,
@@ -596,7 +598,7 @@ class Picker:
 
         n = len(self.picks)
         if n < 4:
-            print(f"[Picker] Need ≥4 picks, have {n}.")
+            notify(f"[Picker] Need ≥4 picks, have {n}.")
             return None
 
         # Accumulate arrays
@@ -629,13 +631,13 @@ class Picker:
         )
 
         if not success or inliers is None:
-            print("[Picker] solvePnPRansac found no consensus — pose rejected.")
+            notify("[Picker] solvePnPRansac found no consensus — pose rejected.")
             return None
 
         inlier_idx = np.asarray(inliers, dtype=np.int32).flatten()
         n_in = int(inlier_idx.size)
         if n_in < min_inliers:
-            print(f"[Picker] Only {n_in}/{n} RANSAC inlier(s) "
+            notify(f"[Picker] Only {n_in}/{n} RANSAC inlier(s) "
                   f"(need ≥{min_inliers}) — pose rejected as unreliable.")
             return None
 
@@ -645,7 +647,7 @@ class Picker:
         try:
             rvec, tvec = cv2.solvePnPRefineLM(obj_in, img_in, K, dist, rvec, tvec)
         except cv2.error as exc:
-            print(f"[Picker] Inlier refinement skipped ({exc}).")
+            notify(f"[Picker] Inlier refinement skipped ({exc}).")
 
         self.rvec = rvec
         self.tvec = tvec
@@ -659,12 +661,12 @@ class Picker:
         proj, _ = cv2.projectPoints(obj_in, rvec, tvec, K, dist)
         errs = np.linalg.norm(
             proj.reshape(-1, 2) - pts2d[inlier_idx], axis=1)
-        print(f"[Picker] Pose computed from {n_in}/{n} RANSAC inlier(s). "
+        notify(f"[Picker] Pose computed from {n_in}/{n} RANSAC inlier(s). "
               f"Inlier reprojection error: mean {errs.mean():.2f} px "
               f"(max {errs.max():.2f} px)")
-        print(f"  rvec={rvec.T.round(4)}")
-        print(f"  tvec={tvec.T.round(4)}")
-        print(f"  est. position={cam.position.round(4)}")
+        notify(f"  rvec={rvec.T.round(4)}")
+        notify(f"  tvec={tvec.T.round(4)}")
+        notify(f"  est. position={cam.position.round(4)}")
 
         return cam
 

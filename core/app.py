@@ -41,6 +41,15 @@ from core.app_state import (
 from picking.picker import Picker
 from picking import feature_matcher
 from ui.renderer    import Renderer
+from utils.user_messages import (
+    current_message,
+    dismiss_toast,
+    is_toast_persistent,
+    notify,
+    pause_toast,
+    resume_toast,
+    set_focus_pause,
+)
 
 
 class AppMode:
@@ -143,14 +152,25 @@ class App:
         elif action == glfw.RELEASE:
             self._pressed.discard(key)
 
+    def on_window_focus(self, window, focused):
+        if not current_message():
+            return
+        set_focus_pause(not focused)
+
     def on_mouse_button(self, window, button, action, mods):
         if button == glfw.MOUSE_BUTTON_LEFT and action == glfw.PRESS:
             mx, my = glfw.get_cursor_pos(self.window)
             gl_mx, gl_my = self._cursor_to_gl(mx, my)
+            toast = current_message()
+            if toast and is_toast_persistent():
+                fb_w, fb_h = glfw.get_framebuffer_size(self.window)
+                if self.renderer.hit_test_toast(gl_mx, gl_my, toast, fb_w, fb_h):
+                    dismiss_toast()
+                    return
             if self.renderer.hit_test_drone_button(gl_mx, gl_my):
                 self.renderer.toggle_global_drone_mode(self.camera)
                 mode = "ON" if self.renderer.global_drone_mode else "OFF"
-                print(f"[App] Global View drone angle {mode}.")
+                notify(f"[App] Global View drone angle {mode}.")
                 return
             if not self._check_control(ControlAction.MOUSE_PICK):
                 return
@@ -195,7 +215,7 @@ class App:
         allowed, reason = evaluate_control(self._build_control_context(), action)
         if not allowed:
             if not quiet:
-                print(reason)
+                notify(reason)
             return False
         return True
 
@@ -308,7 +328,7 @@ class App:
         elif key == glfw.KEY_HOME:
             self.renderer.reset_global_view(
                 self.terrain, self.recorder, self.camera)
-            print("[App] Global View reset to auto-fit.")
+            notify("[App] Global View reset to auto-fit.")
 
         elif self.recorder.state == RecorderState.PLAYBACK:
             if key in (glfw.KEY_RIGHT, glfw.KEY_PAGE_UP,
@@ -337,11 +357,11 @@ class App:
 
     def _enter_feature_run(self) -> bool:
         if self.feature_map.landmark_count < 4:
-            print(f"[App] Need ≥4 landmarks, have {self.feature_map.landmark_count}.")
+            notify(f"[App] Need ≥4 landmarks, have {self.feature_map.landmark_count}.")
             return False
         self._save_feature_db()
         self._feature_phase = FeaturePhase.RUN
-        print("[App] Feature Mode RUN — B: capture pose.")
+        notify("[App] Feature Mode RUN — B: capture pose.")
         return True
 
     def _terrain_meta(self) -> dict:
@@ -390,7 +410,7 @@ class App:
         """Move camera to reference view index, recompute keypoints, show saved picks."""
         views = self.feature_map.reference_views
         if not views:
-            print("[App] No saved reference views — press V to register one.")
+            notify("[App] No saved reference views — press V to register one.")
             return False
         if index < 0 or index >= len(views):
             return False
@@ -410,14 +430,14 @@ class App:
         if self.mode == AppMode.PICK:
             self.picker.true_camera = Camera()
             self.picker.true_camera.set_pose(self.camera.get_pose())
-        print(f"[App] Reference view {index + 1}/{len(views)} "
+        notify(f"[App] Reference view {index + 1}/{len(views)} "
               f"({len(view.picks)} pick(s)).")
         return True
 
     def _step_feature_view(self, delta: int) -> bool:
         views = self.feature_map.reference_views
         if not views:
-            print("[App] No saved reference views — press V to register one.")
+            notify("[App] No saved reference views — press V to register one.")
             return False
         cur = self.feature_map.active_view_index
         if cur < 0:
@@ -430,7 +450,7 @@ class App:
 
     def _register_feature_view(self):
         if self.mode == AppMode.PICK:
-            print("[App] Exit pick mode before registering a view.")
+            notify("[App] Exit pick mode before registering a view.")
             return
 
         pose = self.camera.get_pose()
@@ -532,14 +552,14 @@ class App:
             self.camera.apply, vp_w, vp_h)
 
         if n < 4:
-            print(f"[App] Only {n} sphere(s) visible; need ≥4 for PnP.")
+            notify(f"[App] Only {n} sphere(s) visible; need ≥4 for PnP.")
             return
 
         self.picker.true_camera = Camera()
         self.picker.true_camera.set_pose(true_pose)
         computed = self.picker.compute_pose(vp_w, vp_h)
         if computed is None:
-            print("[App] Tracker capture failed — pose not saved.")
+            notify("[App] Tracker capture failed — pose not saved.")
             return
 
         self.recorder.bookmark_tracker_pair(
@@ -548,11 +568,11 @@ class App:
 
     def _capture_feature_frame(self):
         if self.mode == AppMode.PICK:
-            print("[App] Exit pick mode before feature capture.")
+            notify("[App] Exit pick mode before feature capture.")
             return
 
         if self.feature_map.landmark_count < 4:
-            print(f"[App] Need ≥4 landmarks, have {self.feature_map.landmark_count}.")
+            notify(f"[App] Need ≥4 landmarks, have {self.feature_map.landmark_count}.")
             return
 
         vp_x, vp_y, vp_w, vp_h = self.renderer.camera_viewport
@@ -572,10 +592,10 @@ class App:
         if len(correspondences) < 4:
             correspondences = self.feature_map.match_view(kps, desc, ratio=0.9)
             if len(correspondences) >= 4:
-                print("[App] Feature match recovered with relaxed ratio test.")
+                notify("[App] Feature match recovered with relaxed ratio test.")
 
         if len(correspondences) < 4:
-            print(f"[App] Only {len(correspondences)} match(es); need ≥4 for PnP.")
+            notify(f"[App] Only {len(correspondences)} match(es); need ≥4 for PnP.")
             return
 
         self.picker.set_correspondences(
@@ -584,16 +604,16 @@ class App:
         self.picker.true_camera.set_pose(true_pose)
         computed = self.picker.compute_pose(vp_w, vp_h)
         if computed is None:
-            print("[App] Feature capture failed — pose not saved.")
+            notify("[App] Feature capture failed — pose not saved.")
             return
 
         computed_pose = computed.get_pose()
         true_pos = true_pose["position"]
         comp_pos = computed_pose["position"]
         err = np.linalg.norm(true_pos - comp_pos)
-        print(f"[App] True position:     {true_pos.round(4)}")
-        print(f"[App] Computed position: {comp_pos.round(4)}")
-        print(f"[App] Position error:    {err:.4f}")
+        notify(f"[App] True position:     {true_pos.round(4)}")
+        notify(f"[App] Computed position: {comp_pos.round(4)}")
+        notify(f"[App] Position error:    {err:.4f}")
 
         snapshot = self.picker.snapshot(vp_w, vp_h)
         self.recorder.bookmark_feature_pair(true_pose, computed_pose, snapshot)
@@ -615,16 +635,16 @@ class App:
                 and self.mode == AppMode.PICK):
             view = self.feature_map.active_view
             if view is None:
-                print("[App] Register a reference view with V first.")
+                notify("[App] Register a reference view with V first.")
                 return
             if not view.keypoints:
-                print("[App] No keypoints on active view — press V to register.")
+                notify("[App] No keypoints on active view — press V to register.")
                 return
             cv_y = float(cvh - 1 - local_y)
             kp_idx, pt = feature_matcher.snap_to_nearest_keypoint(
                 float(local_x), cv_y, view.keypoints)
             if kp_idx is None:
-                print("[App] No keypoint near click — try closer to a dot.")
+                notify("[App] No keypoint near click — try closer to a dot.")
                 return
             if not self.feature_map.set_pending_keypoint(kp_idx):
                 self.picker.clear_pending_pt2d()
@@ -666,7 +686,7 @@ class App:
             fov_deg=self.renderer.GLOBAL_FOV,
         )
         if face_idx is None:
-            print("[App] No terrain under cursor in Global View.")
+            notify("[App] No terrain under cursor in Global View.")
             return
 
         pt3d = self.terrain.get_face_center(face_idx)
@@ -688,7 +708,20 @@ class App:
             self._scroll_pending = 0.0
         self._handle_held_keys()
         if self.renderer.check_exit_drone_on_move(self.camera):
-            print("[App] Global View drone angle OFF (drone moved).")
+            notify("[App] Global View drone angle OFF (drone moved).")
+        toast = current_message()
+        if toast:
+            fb_w, fb_h = glfw.get_framebuffer_size(self.window)
+            if fb_w > 0 and fb_h > 0:
+                if glfw.get_window_attrib(self.window, glfw.FOCUSED):
+                    mx, my = glfw.get_cursor_pos(self.window)
+                    gl_mx, gl_my = self._cursor_to_gl(mx, my)
+                    if self.renderer.hit_test_toast(gl_mx, gl_my, toast, fb_w, fb_h):
+                        pause_toast()
+                    else:
+                        resume_toast()
+                else:
+                    set_focus_pause(True)
 
     def render(self):
         self._sync_framebuffer_size()
@@ -746,6 +779,8 @@ class App:
             if idx >= 0:
                 state["feature_view_step"] = (
                     f"{idx + 1}/{self.feature_map.view_count}")
+
+        state["toast_message"] = current_message()
 
         self.renderer.render_global(
             self.terrain, self.camera,

@@ -14,6 +14,7 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 
 from picking.picker import Picker
+from utils.user_messages import notify
 
 
 class RecorderState(Enum):
@@ -66,19 +67,19 @@ class Recorder:
     def start_recording(self):
         """IDLE → RECORDING."""
         if self.state == RecorderState.PLAYBACK:
-            print("[Recorder] Exit playback before recording.")
+            notify("[Recorder] Exit playback before recording.")
             return
         if self.state == RecorderState.RECORDING:
             return
         self.state = RecorderState.RECORDING
-        print("[Recorder] Recording started. Press B to bookmark a pose.")
+        notify("[Recorder] Recording started. Press B to bookmark a pose.")
 
     def stop_recording(self):
         """RECORDING → IDLE."""
         if self.state != RecorderState.RECORDING:
             return
         self.state = RecorderState.IDLE
-        print(f"[Recorder] Stopped. {len(self.poses)} pose(s) saved.")
+        notify(f"[Recorder] Stopped. {len(self.poses)} pose(s) saved.")
 
     def toggle_record(self):
         """Legacy toggle — prefer start_recording / stop_recording."""
@@ -87,24 +88,24 @@ class Recorder:
         elif self.state == RecorderState.IDLE:
             self.start_recording()
         else:
-            print("[Recorder] Cannot toggle record while in playback.")
+            notify("[Recorder] Cannot toggle record while in playback.")
 
     def enter_playback(self):
         if self.state == RecorderState.PLAYBACK:
             return
         if self.state != RecorderState.RECORDING:
-            print("[Recorder] Start recording (R) before playback (Ctrl+R).")
+            notify("[Recorder] Start recording (R) before playback (Ctrl+R).")
             return
         if not self.poses:
-            print("[Recorder] No poses to play back.")
+            notify("[Recorder] No poses to play back.")
             return
         self.state = RecorderState.PLAYBACK
         self._playback_index = 0
-        print(f"[Recorder] Playback mode. {len(self.poses)} pose(s).")
+        notify(f"[Recorder] Playback mode. {len(self.poses)} pose(s).")
 
     def exit_playback(self):
         self.state = RecorderState.IDLE
-        print("[Recorder] Playback stopped.")
+        notify("[Recorder] Playback stopped.")
 
     # recording
 
@@ -114,7 +115,7 @@ class Recorder:
             return
         pose = camera.get_pose()
         self.poses.append(pose)
-        print(f"[Recorder] Pose {len(self.poses)} saved: "
+        notify(f"[Recorder] Pose {len(self.poses)} saved: "
               f"pos={pose['position'].round(2)}")
 
     # trackers mode
@@ -127,7 +128,7 @@ class Recorder:
         self.tracker_snapshots.append(snapshot)
         self._tracker_index = len(self.tracker_true_poses) - 1
         n = len(self.tracker_true_poses)
-        print(f"[Recorder] Tracker capture {n} saved "
+        notify(f"[Recorder] Tracker capture {n} saved "
               f"(true + computed pose).")
 
     def step_tracker_forward(self, camera, picker) -> bool:
@@ -152,7 +153,7 @@ class Recorder:
         camera.set_pose(self.tracker_true_poses[idx])
         picker.restore(self.tracker_snapshots[idx], quiet=True)
         n = len(self.tracker_true_poses)
-        print(f"[Recorder] Tracker step {idx + 1}/{n}")
+        notify(f"[Recorder] Tracker step {idx + 1}/{n}")
 
     # feature matching mode
 
@@ -164,7 +165,7 @@ class Recorder:
         self.feature_snapshots.append(snapshot)
         self._feature_index = len(self.feature_true_poses) - 1
         n = len(self.feature_true_poses)
-        print(f"[Recorder] Feature capture {n} saved "
+        notify(f"[Recorder] Feature capture {n} saved "
               f"(true + computed pose).")
 
     def clear_feature_captures(self):
@@ -193,7 +194,7 @@ class Recorder:
         camera.set_pose(self.feature_true_poses[idx])
         picker.restore(self.feature_snapshots[idx], quiet=True)
         n = len(self.feature_true_poses)
-        print(f"[Recorder] Feature step {idx + 1}/{n}")
+        notify(f"[Recorder] Feature step {idx + 1}/{n}")
 
     # playback
 
@@ -203,7 +204,7 @@ class Recorder:
             return False
         self._playback_index = min(self._playback_index + 1, len(self.poses) - 1)
         camera.set_pose(self.poses[self._playback_index])
-        print(f"[Recorder] Playback pose {self._playback_index+1}/{len(self.poses)}")
+        notify(f"[Recorder] Playback pose {self._playback_index+1}/{len(self.poses)}")
         return True
 
     def step_backward(self, camera) -> bool:
@@ -211,7 +212,7 @@ class Recorder:
             return False
         self._playback_index = max(self._playback_index - 1, 0)
         camera.set_pose(self.poses[self._playback_index])
-        print(f"[Recorder] Playback pose {self._playback_index+1}/{len(self.poses)}")
+        notify(f"[Recorder] Playback pose {self._playback_index+1}/{len(self.poses)}")
         return True
 
     def get_current_pose(self) -> dict | None:
