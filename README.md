@@ -427,6 +427,7 @@ See [requirements.txt](requirements.txt) for pinned minimum versions.
 
 | Document | Contents |
 | -------- | -------- |
+| [implementation_report.md](docs/implementation_report.md) | Submission report: layout, modules, workflows, libraries |
 | [architecture.md](docs/architecture.md) | Subsystems, render loop, modes, how pieces connect |
 | [code_flow_explanation.md](docs/code_flow_explanation.md) | Heightmap → mesh → rendering flow |
 | [state_controls.md](docs/state_controls.md) | Per-state control matrix (9 chart states), enforcement |
