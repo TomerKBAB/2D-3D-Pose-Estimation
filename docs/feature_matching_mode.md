@@ -38,8 +38,10 @@ PRE-phase landmark data is stored in JSON, one file per heightmap:
 ### Auto-save / auto-load
 
 - **Enter PRE** (**F** from OFF): loads existing data for the current map if present.
-- **Register view** (**V**) or **complete a landmark pick**: saves immediately.
+- **Register view** (**V**) or **complete a landmark pick**: saves immediately (views without picks are skipped — see below).
 - **Leave PRE** (**F** to OFF or **Enter** to RUN): final save.
+
+**Only views with at least one completed 2D–3D landmark are written to JSON.** A view registered with **V** that you never picked on stays available for the rest of the session (**N**/**M** still step to it), but is dropped on save — its keypoints are recomputed on revisit anyway, so an empty entry would only store a pose. Surviving views are renumbered on save so `view_index` stays contiguous.
 
 Each saved reference view contains the camera pose and all 2D–3D picks (including per-landmark descriptors for RUN matching). View-level feature keypoints are not stored — **V** or **N**/**M** re-runs detection when you visit a saved viewpoint; cyan dots are drawn only in pick mode (**P**). JSON includes `detector_name` (`SIFT` or `ORB`).
 

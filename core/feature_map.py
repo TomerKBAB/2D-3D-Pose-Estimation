@@ -421,10 +421,21 @@ class FeatureMap:
         return correspondences
 
     def to_dict(self, terrain_meta: dict, heightmap_path: str | None) -> dict:
+        # Only persist views carrying at least one completed 2D-3D landmark.
+        # A view registered with V but never picked on is session-only state:
+        # its keypoints are recomputed on revisit anyway, so an empty entry
+        # would just be a pose taking up space in the map.
+        kept = [view for view in self.reference_views if view.picks]
+
+        # Dropping views leaves gaps, so renumber: view_index must stay equal
+        # to the list position, which activate_view() and _open_feature_view()
+        # both rely on after a reload.
+        remap = {view.view_index: i for i, view in enumerate(kept)}
+
         views_out = []
-        for view in self.reference_views:
+        for new_index, view in enumerate(kept):
             views_out.append({
-                "view_index": view.view_index,
+                "view_index": new_index,
                 "pose": _pose_to_dict(view.pose),
                 "viewport_w": view.viewport_w,
                 "viewport_h": view.viewport_h,
@@ -436,7 +447,8 @@ class FeatureMap:
             "terrain": terrain_meta,
             "detector_name": self.detector_name,
             "norm_type": int(self.norm_type) if self.norm_type is not None else 0,
-            "active_view_index": self._active_view_index,
+            # -1 when the active view was dropped for having no picks.
+            "active_view_index": remap.get(self._active_view_index, -1),
             "next_landmark_id": self._next_landmark_id,
             "reference_views": views_out,
         }
