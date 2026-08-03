@@ -379,7 +379,7 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
                   "then Global View (3D).")
         elif state == FEATURE_PRE:
             app.mode = AppMode.PICK
-            app._open_feature_view(0)
+            app._open_feature_view(max(0, app.feature_map.active_view_index))
             notify("[App] Feature pick ON — snap keypoint in Camera View, "
                   "then Global View (3D).")
         elif state == FEATURE_PRE_PICK:
