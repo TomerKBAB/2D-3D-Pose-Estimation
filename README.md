@@ -13,7 +13,7 @@ and estimate camera pose with OpenCV `solvePnP` / `solvePnPRansac`.
 └─────────────────────┴─────────────────────┘
 ```
 
-Implementation details: [docs/](docs/).
+Implementation details: [Implementation documentation](#implementation-documentation) below.
 
 ---
 
@@ -84,21 +84,34 @@ sudo dnf install mesa-libGL freeglut-devel  # Fedora
 
 ## Application modes
 
-The app is always in one **interaction mode**. Recording is a separate
-**recorder state** that can be active while you navigate.
+The app has **nine logical chart states** derived from three runtime layers:
 
 
-| Mode / state  | Enter                             | Exit                                                                   | What you can do                                                                         | Movement keys              |
-| ------------- | --------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------- |
-| **NAVIGATE**  | Default; exit PICK with **P**     | —                                                                      | Fly, record (**R** / **B**), enter pick (**P**), enter trackers (**I**)                 | Enabled                    |
-| **TRACKERS**  | **I** (from Navigation)           | **I**                                                                  | **B** capture, **N** / **M** step, **T** diff                                           | Enabled                    |
-| **RECORDING** | **R** (from Navigation)           | **R** again                                                            | **B** bookmarks current pose; **Ctrl+R** enters playback (needs bookmarks)              | Enabled (same as navigate) |
-| **PLAYBACK**  | **Ctrl+R** (while recording)      | **R** → Record, then **R** → Navigation                              | **←/→** or **Page Up/Page Down** step poses; **P** for playback picking               | Disabled                   |
-| **PICK**      | **P** (from Navigation)           | **P** (clears picks)                                                   | Manual pick: **Camera View** (2D) then **Global View** (3D); **C**, **X**, **T**, **O** | Disabled                   |
+| Runtime field    | Values                                     |
+| ---------------- | ------------------------------------------ |
+| `App.mode`       | `NAVIGATE`, `TRACKERS`, `PLAYBACK`, `PICK` |
+| `Recorder.state` | `IDLE`, `RECORDING`, `PLAYBACK`            |
+| `FeaturePhase`   | `OFF`, `PRE`, `RUN`                        |
 
 
-In **PLAYBACK** and **PICK**, continuous flight keys (WASD, pitch, yaw, vertical)
-do not run.
+| #   | Chart state        | HUD label     | How to enter                                      |
+| --- | ------------------ | ------------- | ------------------------------------------------- |
+| 1   | `navigation`       | Navigate      | Default; exit pick/trackers/feature to return here |
+| 2   | `record`           | Recording     | **R** from navigation                             |
+| 3   | `playback`         | Playback      | **Ctrl+R** while recording (needs ≥1 bookmark)    |
+| 4   | `playback/picking` | Playback pick | **P** during playback                             |
+| 5   | `picking`          | Pick          | **P** from navigation                             |
+| 6   | `trackers`         | Trackers      | **I** from navigation                             |
+| 7   | `feature/pre`      | Feature       | **F** from navigation                             |
+| 8   | `feature/pre_pick` | Feature pick  | **P** during feature PRE (needs ≥1 registered view) |
+| 9   | `feature/run`      | Feature       | **Enter** from feature PRE (needs ≥4 landmarks)   |
+
+
+The Global HUD row shows mode indicators (`I` trackers, `F` feature, `P` picking,
+`R` recording) — highlighted when active; not clickable.
+
+For enforcement details, rejection messages, and HUD chip text, see
+[docs/state_controls.md](docs/state_controls.md).
 
 ---
 
@@ -106,82 +119,185 @@ do not run.
 
 ## Controls
 
-Keys work as listed unless your mode disables movement (see table above).
+### Global controls
 
-### Navigation (NAVIGATE and while RECORDING)
-
-
-| Key                        | Action                                                                 |
-| -------------------------- | ---------------------------------------------------------------------- |
-| **W / S**                  | Move forward / backward (XZ plane; height unchanged)                   |
-| **A / D**                  | Strafe left / right                                                    |
-| **← / →**                  | Yaw left / right                                                       |
-| **↑ / ↓**                  | Pitch up / down                                                        |
-| **Page Up / Page Down**    | Move up / down                                                         |
-| **Scroll** (Global View)   | Zoom toward cursor (orbit or drone-angle mode; hover left 3D view)     |
-| **Home**                   | Reset Global View to auto-fit orbit (clears drone-angle mode and zoom) |
-| **Drone btn** (Global HUD) | Snap Global View to drone angle; returns to orbit when drone moves     |
-| **R**                      | Toggle recording on / off (Navigation ↔ Record)                        |
-| **B**                      | Bookmark pose while recording; feature capture (Feature RUN)           |
-| **I**                      | Toggle Trackers mode (from Navigation only)                            |
-| **F**                      | Enter Feature PRE from Navigation; exit PRE/RUN back to Navigation       |
-| **Enter**                  | Advance Feature PRE → RUN (requires ≥4 landmarks)                      |
-| **V**                      | Register reference view (Feature PRE only)                             |
-| **N / M**                  | Step feature timesteps (Feature PRE/RUN)                               |
-| **Ctrl+R**                 | Enter playback while recording (needs bookmarked poses)                  |
-| **P**                      | Toggle pick mode (from Navigation or playback)                         |
-| **ESC**                    | Quit                                                                   |
+Available in all states unless a per-state table says otherwise.
 
 
+| Control                       | Action                              |
+| ----------------------------- | ----------------------------------- |
+| **ESC**                       | Quit application                    |
+| **Drone HUD button**          | Toggle Global View drone-angle snap |
+| **Scroll** (over Global View) | Zoom orbit toward cursor            |
+| **Home**                      | Reset Global View to auto-fit orbit |
+| **O**                         | Toggle Camera View crosshair        |
 
 
-### Trackers (TRACKERS mode)
+Movement keys (when enabled): **W/S** forward/back, **A/D** strafe, **←/→** yaw,
+**↑/↓** pitch, **PgUp/PgDn** vertical.
+
+Movement is disabled in pick states (`picking`, `playback/picking`,
+`feature/pre_pick`) and while the diff overlay is active — press **T** to toggle
+diff off and move again.
+
+### 1. Navigation (`navigation`)
+
+**Movement:** enabled
 
 
-| Key                     | Action                                     |
-| ----------------------- | ------------------------------------------ |
-| **W / S**               | Move forward / backward                    |
-| **A / D**               | Strafe left / right                        |
-| **← / →**               | Yaw left / right                           |
-| **↑ / ↓**               | Pitch up / down                            |
-| **Page Up / Page Down** | Move up / down                             |
-| **B**                   | Auto-pick spheres + PnP capture            |
-| **N / M**               | Step tracker captures forward / back       |
-| **T**                   | Toggle true vs estimated view diff overlay |
-| **I**                   | Exit Trackers mode → NAVIGATE              |
-| **ESC**                 | Quit                                       |
+| Key                         | Action                     |
+| --------------------------- | -------------------------- |
+| **WASD, arrows, PgUp/PgDn** | Camera movement            |
+| **R**                       | Start recording → `record` |
+| **P**                       | Enter pick → `picking`     |
+| **I**                       | Enter trackers → `trackers` |
+| **F**                       | Enter feature PRE → `feature/pre` |
 
 
+### 2. Record (`record`)
+
+**Movement:** enabled
 
 
-### Playback (PLAYBACK mode)
+| Key                         | Action                              |
+| --------------------------- | ----------------------------------- |
+| **WASD, arrows, PgUp/PgDn** | Camera movement                     |
+| **R**                       | Stop recording → `navigation`       |
+| **B**                       | Bookmark current camera pose        |
+| **Ctrl+R**                  | Enter playback → `playback` (needs ≥1 bookmark) |
 
 
-| Key                     | Action                               |
-| ----------------------- | ------------------------------------ |
-| **← / →**               | Previous / next bookmarked pose      |
-| **Page Up / Page Down** | Next / previous pose (same as ← / →) |
-| **P**                   | Toggle playback picking              |
-| **R**                   | Return to Record                     |
+Pick, trackers, and feature modes are not available while recording.
+
+### 3. Playback (`playback`)
+
+**Movement:** disabled
 
 
+| Key                         | Action                                |
+| --------------------------- | ------------------------------------- |
+| **←/→, PgUp/PgDn**          | Step bookmarked poses                 |
+| **R**                       | Save picks, exit playback → `record`  |
+| **P**                       | Enter playback pick → `playback/picking` |
+| **C**                       | Compute pose (if picks exist)         |
+| **T**                       | Toggle diff overlay (needs computed pose) |
 
 
-### Picking & pose (PICK mode, plus global keys)
+### 4. Playback pick (`playback/picking`)
+
+**Movement:** disabled
 
 
-| Key                        | Action                                                   |
-| -------------------------- | -------------------------------------------------------- |
-| **P**                      | Exit pick mode → NAVIGATE (clears all picks)             |
-| **Left-click Camera View** | Set 2D image point (yellow marker)                       |
-| **Left-click Global View** | Set matching 3D terrain point (completes pair)           |
-| **Drone btn** (Global HUD) | Snap drone-angle view; returns to orbit when drone moves |
-| **C**                      | Compute pose from picks (needs ≥4)                       |
-| **X**                      | Clear all picks                                          |
-| **T**                      | Toggle true vs estimated view diff overlay               |
-| **O**                      | Toggle center crosshair in Camera View                   |
-| **ESC**                    | Quit                                                     |
+| Key                   | Action                                |
+| --------------------- | ------------------------------------- |
+| **Click Camera View** | Set 2D pick point                     |
+| **Click Global View** | Complete 2D–3D pair                   |
+| **C**                 | Compute pose from picks (needs ≥4)    |
+| **X**                 | Clear picks for current playback pose |
+| **T**                 | Toggle diff overlay                 |
+| **P**                 | Save picks, exit pick → `playback`  |
 
+
+Pose stepping is only available in `playback` — exit pick first (**P**).
+
+### 5. Pick (`picking`)
+
+**Movement:** disabled
+
+
+| Key                   | Action                           |
+| --------------------- | -------------------------------- |
+| **Click Camera View** | Set 2D pick (yellow marker)      |
+| **Click Global View** | Set matching 3D terrain point    |
+| **C**                 | Compute pose from picks (needs ≥4) |
+| **X**                 | Clear all picks                  |
+| **T**                 | Toggle diff overlay              |
+| **P**                 | Clear picks, exit → `navigation` |
+
+
+### 6. Trackers (`trackers`)
+
+**Movement:** enabled (moving clears tracker markers)
+
+
+| Key                         | Action                             |
+| --------------------------- | ---------------------------------- |
+| **WASD, arrows, PgUp/PgDn** | Camera movement                    |
+| **B**                       | Auto-pick spheres + PnP capture    |
+| **N/M**                     | Step tracker captures forward/back |
+| **T**                       | Toggle diff overlay                |
+| **I**                       | Exit trackers → `navigation`       |
+
+
+Entering record, playback, pick, or feature modes exits trackers automatically.
+
+### 7. Feature PRE (`feature/pre`)
+
+**Movement:** enabled
+
+
+| Key                         | Action                                |
+| --------------------------- | ------------------------------------- |
+| **WASD, arrows, PgUp/PgDn** | Camera movement                       |
+| **V**                       | Register reference view (SIFT detect) |
+| **P**                       | Enter feature pick → `feature/pre_pick` |
+| **Enter**                   | Advance to RUN → `feature/run` (needs ≥4 landmarks) |
+| **F**                       | Save DB, exit feature → `navigation`  |
+
+
+### 8. Feature PRE pick (`feature/pre_pick`)
+
+**Movement:** disabled
+
+
+| Key                   | Action                                        |
+| --------------------- | --------------------------------------------- |
+| **Click Camera View** | Snap to nearest SIFT keypoint                 |
+| **Click Global View** | Map keypoint to 3D terrain landmark           |
+| **N/M**               | Step registered reference views forward/back  |
+| **P**                 | Exit pick → `feature/pre`                     |
+| **F**                 | Save DB, exit feature → `navigation`          |
+
+
+### 9. Feature RUN (`feature/run`)
+
+**Movement:** enabled (moving clears review overlays)
+
+
+| Key                         | Action                                       |
+| --------------------------- | -------------------------------------------- |
+| **WASD, arrows, PgUp/PgDn** | Camera movement                              |
+| **B**                       | Descriptor match + PnP capture               |
+| **N/M**                     | Step feature captures forward/back           |
+| **T**                       | Toggle diff at capture pose                  |
+| **F**                       | Save DB, clear captures, exit → `navigation` |
+
+
+### State transitions
+
+Mode-switch keys only (see per-state tables above for full controls).
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    navigation --> record: R
+    record --> navigation: R
+    record --> playback: Ctrl+R
+    playback --> record: R
+    navigation --> picking: P
+    picking --> navigation: P
+    playback --> playback_picking: P
+    playback_picking --> playback: P
+    navigation --> trackers: I
+    trackers --> navigation: I
+    navigation --> feature_pre: F
+    feature_pre --> feature_pre_pick: P
+    feature_pre_pick --> feature_pre: P
+    feature_pre --> feature_run: Enter
+    feature_pre --> navigation: F
+    feature_pre_pick --> navigation: F
+    feature_run --> navigation: F
+```
 
 ---
 
@@ -196,15 +312,15 @@ Keys work as listed unless your mode disables movement (see table above).
 1. Fly with the navigation keys above.
 2. Press **R** to start recording.
 3. Move to viewpoints and press **B** to bookmark each pose.
-4. Press **R** to stop recording.
-5. Press **Ctrl+R** to enter playback.
-6. Use **←/→** or **Page Up/Page Down** to step through poses; **Ctrl+R** to exit.
+4. Press **Ctrl+R** to enter playback (while still recording, or press **R** first to stop).
+5. Use **←/→** or **Page Up/Page Down** to step through poses.
+6. Press **R** to return to record; press **R** again to stop recording and return to navigation.
 
 The Global View shows a green path line and yellow markers for bookmarks.
 
 ### Part B — Pick points and estimate pose
 
-1. Fly to a clear view of the terrain.
+1. From navigation, fly to a clear view of the terrain.
 2. Press **P** — current camera is stored as the **true camera** for comparison.
 3. For each correspondence: left-click a feature in **Camera View** (2D), then left-click the matching point on terrain in **Global View** (3D). Repeat ≥4 times.
 4. Press **C** to run pose estimation.
@@ -249,12 +365,12 @@ See [docs/feature_matching_mode.md](docs/feature_matching_mode.md) for details.
 
 Per-pose picking during navigation playback (not part of the PDF spec):
 
-1. Start recording (**R**), bookmark poses (**B**), enter playback with **Ctrl+R** while recording.
-2. Press **P** at a bookmarked pose to pick 2D–3D correspondences for that viewpoint.
-3. Press **C** to compute pose; picks and results are stored for the current pose.
-4. Step to another pose with **←/→** — picks for the previous pose are saved and hidden; the new pose shows its own picks (empty if none yet).
+1. Start recording (**R**), bookmark poses (**B**), enter playback with **Ctrl+R**.
+2. At a bookmarked pose, press **P** to enter `playback/picking` for that viewpoint.
+3. Left-click 2D then 3D to pick correspondences; press **C** to compute pose. Picks and results are stored for the current pose.
+4. Press **P** to return to `playback` — per-pose picks are saved. Step to another pose with **←/→**; the new pose shows its own picks (empty if none yet).
 5. Step back to restore that pose's picks; add more or recompute as needed.
-6. Press **P** again to exit pick mode without clearing per-pose picks. **X** clears picks for the current pose only.
+6. **X** clears picks for the current pose only (in `playback/picking`). **P** exits pick without clearing per-pose picks.
 
 See [docs/playback_picks.md](docs/playback_picks.md) for details.
 
@@ -302,3 +418,22 @@ See [docs/playback_picks.md](docs/playback_picks.md) for details.
 
 
 See [requirements.txt](requirements.txt) for pinned minimum versions.
+
+---
+
+
+
+## Implementation documentation
+
+| Document | Contents |
+| -------- | -------- |
+| [architecture.md](docs/architecture.md) | Subsystems, render loop, modes, how pieces connect |
+| [code_flow_explanation.md](docs/code_flow_explanation.md) | Heightmap → mesh → rendering flow |
+| [state_controls.md](docs/state_controls.md) | Per-state control matrix (9 chart states), enforcement |
+| [picking_pose_flow.md](docs/picking_pose_flow.md) | Pick mode, FBO color picking, pose compute |
+| [trackers_mode.md](docs/trackers_mode.md) | Automatic sphere correspondences, dual paths |
+| [feature_matching_mode.md](docs/feature_matching_mode.md) | SIFT landmark map and runtime matching (Part D) |
+| [playback_picks.md](docs/playback_picks.md) | Per-pose picking during playback |
+| [modules.md](docs/modules.md) | Per-file responsibilities |
+| [pose-estimation.md](docs/pose-estimation.md) | PnP math, coordinates, RANSAC, limitations |
+| [heightmaps.md](docs/heightmaps.md) | RAW/PNG formats, generator, `maps/` samples |

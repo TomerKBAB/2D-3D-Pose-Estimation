@@ -8,9 +8,14 @@ view, and mode toggles.
 Enforcement is implemented in `core/app.py` / `core/app_state.py` via
 `evaluate_control()` (state matrix + runtime preconditions).
 
-Related docs: [architecture.md](architecture.md), [README controls](../README.md),
+Related docs: [architecture.md](architecture.md),
+[user-facing controls in README](../README.md#controls),
 [picking_pose_flow.md](picking_pose_flow.md), [trackers_mode.md](trackers_mode.md),
 [feature_matching_mode.md](feature_matching_mode.md).
+
+This document is the **enforcement/developer reference** (rejection messages, HUD
+chip text, `evaluate_control()` matrix). The README provides the user-facing
+summary aligned with these nine chart states.
 
 ---
 
