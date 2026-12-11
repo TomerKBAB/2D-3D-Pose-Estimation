@@ -22,7 +22,7 @@ import numpy as np
 import glfw  # pyright: ignore[reportMissingImports]
 from OpenGL.GL import *
 
-from core.camera   import Camera
+from core.camera   import Camera, poses_match
 from core.terrain  import Terrain
 from core.recorder import Recorder, RecorderState
 from core.sphere_trackers import SphereTrackers
@@ -41,6 +41,7 @@ from core.app_state import (
 from picking.picker import Picker
 from picking import feature_matcher
 from ui.renderer    import Renderer
+from utils.gl_helpers import BACKGROUND_COLOR
 from utils.user_messages import (
     current_message,
     dismiss_toast,
@@ -94,7 +95,7 @@ class App:
         self._feature_db_load_refused = False
 
         # Initial GL state
-        glClearColor(0.12, 0.14, 0.18, 1.0)
+        glClearColor(*BACKGROUND_COLOR)
         glEnable(GL_DEPTH_TEST)
         glDepthFunc(GL_LEQUAL)
 
@@ -200,7 +201,7 @@ class App:
         ref = self._calculated_reference_pose()
         at_true_view = (
             ref is not None
-            and self._poses_match(self.camera.get_pose(), ref))
+            and poses_match(self.camera.get_pose(), ref))
         return ControlContext(
             state=self._chart_state(),
             recorder_state=self.recorder.state.name,
@@ -353,8 +354,8 @@ class App:
     def _exit_trackers_mode(self):
         if self.mode != AppMode.TRACKERS:
             return
-        if self.renderer.show_diff:
-            self.renderer.toggle_diff()
+        self.renderer.set_diff(False)
+        self.picker.restore(None, quiet=True)
         self._show_tracker_markers = False
         self.mode = AppMode.NAVIGATE
 
@@ -491,14 +492,6 @@ class App:
         self.feature_map.register_view(pose, rgb, vp_w=vp_w, vp_h=vp_h)
         self.feature_map.sync_picks_to_picker(self.picker)
         self._show_tracker_markers = True
-
-    @staticmethod
-    def _poses_match(a: dict, b: dict,
-                     pos_eps: float = 0.08, quat_eps: float = 0.02) -> bool:
-        if np.linalg.norm(a["position"] - b["position"]) > pos_eps:
-            return False
-        dot = abs(float(np.dot(a["orientation"], b["orientation"])))
-        return dot > 1.0 - quat_eps
 
     def _calculated_reference_pose(self) -> dict | None:
         if (self.recorder.state == RecorderState.PLAYBACK
@@ -729,6 +722,9 @@ class App:
                 self._scroll_gl_mx, self._scroll_gl_my, self._scroll_pending,
                 camera=self.camera)
             self._scroll_pending = 0.0
+        # Clearing picks or stepping poses can remove what the diff compares.
+        if self.renderer.show_diff and self.picker.computed_camera is None:
+            self.renderer.set_diff(False)
         self._handle_held_keys()
         if self.renderer.check_exit_drone_on_move(self.camera):
             notify("[App] Global View drone angle OFF (drone moved).")

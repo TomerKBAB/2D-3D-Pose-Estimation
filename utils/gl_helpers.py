@@ -14,6 +14,9 @@ import math
 import numpy as np
 
 
+BACKGROUND_COLOR = (0.12, 0.14, 0.18, 1.0)
+
+
 # lighting
 
 def setup_lighting():

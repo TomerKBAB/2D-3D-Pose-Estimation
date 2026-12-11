@@ -333,6 +333,9 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
         notify(reason)
         return True
 
+    # The diff overlay belongs to the state being left, and it freezes movement.
+    app.renderer.set_diff(False)
+
     if action == TransitionAction.R:
         if state == PLAYBACK:
             app._save_picks_for_pose(app.recorder.playback_index)
@@ -399,10 +402,7 @@ def apply_transition(app: App, action: TransitionAction) -> bool:
 
     if action == TransitionAction.I:
         if state == TRACKERS:
-            if app.renderer.show_diff:
-                app.renderer.toggle_diff()
-            app._show_tracker_markers = False
-            app.mode = AppMode.NAVIGATE
+            app._exit_trackers_mode()
             notify("[App] Trackers mode OFF")
         else:
             app.mode = AppMode.TRACKERS

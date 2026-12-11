@@ -14,6 +14,7 @@ import tempfile
 import cv2  # type: ignore
 import numpy as np
 
+from core.camera import poses_match
 from picking import feature_matcher
 from utils.user_messages import notify
 
@@ -160,19 +161,9 @@ class FeatureMap:
     def view_count(self) -> int:
         return len(self.reference_views)
 
-    @staticmethod
-    def poses_match(a: dict, b: dict,
-                    pos_eps: float = 0.08, quat_eps: float = 0.02) -> bool:
-        if np.linalg.norm(a["position"] - b["position"]) > pos_eps:
-            return False
-        dot = abs(float(np.dot(a["orientation"], b["orientation"])))
-        return dot > 1.0 - quat_eps
-
-    def find_view_at_pose(
-        self, pose: dict, pos_eps: float = 0.08, quat_eps: float = 0.02,
-    ) -> ReferenceView | None:
+    def find_view_at_pose(self, pose: dict) -> ReferenceView | None:
         for view in self.reference_views:
-            if self.poses_match(pose, view.pose, pos_eps, quat_eps):
+            if poses_match(pose, view.pose):
                 return view
         return None
 

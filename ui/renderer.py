@@ -31,6 +31,7 @@ from utils.gl_helpers import (
     draw_text_2d, draw_viewport_border,
     draw_hud_background, draw_hud_chip, text_width,
     draw_hud_circle_button, draw_crosshair_target_icon,
+    BACKGROUND_COLOR,
     GLUT_BITMAP_HELVETICA_18,
     GLUT_BITMAP_HELVETICA_12,
 )
@@ -98,6 +99,9 @@ class Renderer:
 
     def toggle_diff(self):
         self._show_diff = not self._show_diff
+
+    def set_diff(self, on: bool):
+        self._show_diff = on
 
     @property
     def show_diff(self) -> bool:
@@ -564,7 +568,13 @@ class Renderer:
         with row 0 = top (OpenCV image convention).
         """
         glViewport(vp_x, vp_y, vp_w, vp_h)
+        # Scissor so the clear cannot wipe the other viewport, and a fixed
+        # background so SIFT sees the same image whatever ran before.
+        glScissor(vp_x, vp_y, vp_w, vp_h)
+        glEnable(GL_SCISSOR_TEST)
+        glClearColor(*BACKGROUND_COLOR)
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+        glDisable(GL_SCISSOR_TEST)
         set_perspective(self.FOV, vp_w, vp_h)
         glMatrixMode(GL_MODELVIEW)
         camera.apply()

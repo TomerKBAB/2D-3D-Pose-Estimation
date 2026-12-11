@@ -55,6 +55,17 @@ def _quat_to_matrix(q: np.ndarray) -> np.ndarray:
     return m
 
 
+def poses_match(a: dict, b: dict,
+                pos_eps: float = 0.08, max_angle_deg: float = 0.5) -> bool:
+    """True when two poses are the same viewpoint (below one key-frame of yaw)."""
+    if np.linalg.norm(a["position"] - b["position"]) > pos_eps:
+        return False
+    qa, qb = a["orientation"], b["orientation"]
+    dot = abs(float(np.dot(qa, qb))) / float(
+        np.linalg.norm(qa) * np.linalg.norm(qb))
+    return 2.0 * math.degrees(math.acos(min(dot, 1.0))) <= max_angle_deg
+
+
 class Camera:
     """
     6-DOF camera that stores position (vec3) + orientation (quaternion).

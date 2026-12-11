@@ -18,6 +18,7 @@ When ≥4 correspondences exist, call ``compute_pose()``:
 """
 
 from collections.abc import Callable
+from contextlib import contextmanager
 
 import numpy as np
 import cv2 # type: ignore
@@ -97,6 +98,19 @@ class Picker:
 
     # picking
 
+    @contextmanager
+    def _offscreen(self, w: int, h: int):
+        """Bind the picking FBO and restore the GL state it changes."""
+        self._ensure_fbo(w, h)
+        glPushAttrib(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT
+                     | GL_ENABLE_BIT | GL_VIEWPORT_BIT)
+        glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
+        try:
+            yield
+        finally:
+            glBindFramebuffer(GL_FRAMEBUFFER, 0)
+            glPopAttrib()
+
     def _pick_face_at_pixel(self, mouse_x: int, mouse_y: int,
                             viewport_x: int, viewport_y: int,
                             viewport_w: int, viewport_h: int,
@@ -112,34 +126,31 @@ class Picker:
         if fov_deg is None:
             fov_deg = self.fov_deg
 
-        self._ensure_fbo(viewport_w, viewport_h)
+        with self._offscreen(viewport_w, viewport_h):
+            glViewport(0, 0, viewport_w, viewport_h)
+            glClearColor(1.0, 1.0, 1.0, 1.0)
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+            glDisable(GL_LIGHTING)
+            glDisable(GL_TEXTURE_2D)
 
-        glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
-        glViewport(0, 0, viewport_w, viewport_h)
-        glClearColor(1.0, 1.0, 1.0, 1.0)
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
-        glDisable(GL_LIGHTING)
-        glDisable(GL_TEXTURE_2D)
+            glMatrixMode(GL_PROJECTION)
+            glPushMatrix()
+            glLoadIdentity()
+            aspect = viewport_w / max(viewport_h, 1)
+            gluPerspective(fov_deg, aspect, 0.05, 1000.0)
 
-        glMatrixMode(GL_PROJECTION)
-        glPushMatrix()
-        glLoadIdentity()
-        aspect = viewport_w / max(viewport_h, 1)
-        gluPerspective(fov_deg, aspect, 0.05, 1000.0)
+            glMatrixMode(GL_MODELVIEW)
+            glPushMatrix()
+            apply_view()
 
-        glMatrixMode(GL_MODELVIEW)
-        glPushMatrix()
-        apply_view()
+            terrain.draw_for_picking()
 
-        terrain.draw_for_picking()
+            glPopMatrix()
+            glMatrixMode(GL_PROJECTION)
+            glPopMatrix()
+            glMatrixMode(GL_MODELVIEW)
 
-        glPopMatrix()
-        glMatrixMode(GL_PROJECTION)
-        glPopMatrix()
-        glMatrixMode(GL_MODELVIEW)
-
-        pixel = glReadPixels(local_x, local_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE)
-        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+            pixel = glReadPixels(local_x, local_y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE)
 
         if isinstance(pixel, (bytes, bytearray)):
             r, g, b, a = pixel
@@ -476,44 +487,42 @@ class Picker:
         Returns the number of visible (unoccluded) spheres detected.
         """
         self.picks.clear()
+        self.trackers.clear()
         self.clear_pending_pt2d()
 
-        self._ensure_fbo(vp_w, vp_h)
+        with self._offscreen(vp_w, vp_h):
+            glViewport(0, 0, vp_w, vp_h)
+            glClearColor(1.0, 1.0, 1.0, 1.0)
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
 
-        glBindFramebuffer(GL_FRAMEBUFFER, self._fbo)
-        glViewport(0, 0, vp_w, vp_h)
-        glClearColor(1.0, 1.0, 1.0, 1.0)
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT)
+            glMatrixMode(GL_PROJECTION)
+            glPushMatrix()
+            glLoadIdentity()
+            aspect = vp_w / max(vp_h, 1)
+            gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
 
-        glMatrixMode(GL_PROJECTION)
-        glPushMatrix()
-        glLoadIdentity()
-        aspect = vp_w / max(vp_h, 1)
-        gluPerspective(self.fov_deg, aspect, 0.05, 1000.0)
+            glMatrixMode(GL_MODELVIEW)
+            glPushMatrix()
+            apply_view()
 
-        glMatrixMode(GL_MODELVIEW)
-        glPushMatrix()
-        apply_view()
+            glEnable(GL_DEPTH_TEST)
+            glDepthFunc(GL_LESS)
 
-        glEnable(GL_DEPTH_TEST)
-        glDepthFunc(GL_LESS)
+            # Pass A: terrain depth-only (occluder)
+            glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
+            glDisable(GL_LIGHTING)
+            terrain.draw()
+            glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
 
-        # Pass A: terrain depth-only (occluder)
-        glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE)
-        glDisable(GL_LIGHTING)
-        terrain.draw()
-        glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE)
+            # Pass B: ID-colored spheres (depth-tested against terrain)
+            sphere_trackers.draw_for_picking()
 
-        # Pass B: ID-colored spheres (depth-tested against terrain)
-        sphere_trackers.draw_for_picking()
+            glPopMatrix()
+            glMatrixMode(GL_PROJECTION)
+            glPopMatrix()
+            glMatrixMode(GL_MODELVIEW)
 
-        glPopMatrix()
-        glMatrixMode(GL_PROJECTION)
-        glPopMatrix()
-        glMatrixMode(GL_MODELVIEW)
-
-        buf = glReadPixels(0, 0, vp_w, vp_h, GL_RGBA, GL_UNSIGNED_BYTE)
-        glBindFramebuffer(GL_FRAMEBUFFER, 0)
+            buf = glReadPixels(0, 0, vp_w, vp_h, GL_RGBA, GL_UNSIGNED_BYTE)
 
         pixels = np.frombuffer(buf, dtype=np.uint8).reshape(vp_h, vp_w, 4)
         pixels = np.flipud(pixels)
@@ -594,7 +603,11 @@ class Picker:
 
         Returns an estimated Camera, or None if no reliable pose was found.
         """
+        # A failed attempt must not leave an older result looking current.
         self.inlier_indices = None
+        self.computed_camera = None
+        self.rvec = None
+        self.tvec = None
 
         n = len(self.picks)
         if n < 4:
