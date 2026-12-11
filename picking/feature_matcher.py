@@ -44,6 +44,22 @@ def create_detector(prefer_sift: bool = True):
         ) from exc
 
 
+def remap_pt2d(pt, src_wh, dst_wh) -> np.ndarray:
+    """
+    Move a pixel (OpenCV coords) from a ``src_wh`` viewport into ``dst_wh``.
+
+    The camera has a fixed vertical FOV, so both axes scale with the height
+    and x stays centred; scaling x by the width ratio would be wrong whenever
+    the aspect ratio changes.  Unknown (zero) sizes return the point unchanged.
+    """
+    pt = np.asarray(pt, dtype=np.float64)
+    (w0, h0), (w1, h1) = src_wh, dst_wh
+    if min(w0, h0, w1, h1) <= 0:
+        return pt.copy()
+    s = h1 / h0
+    return np.array([(pt[0] - w0 / 2.0) * s + w1 / 2.0, pt[1] * s])
+
+
 def bgr_to_gray(bgr: np.ndarray) -> np.ndarray:
     if bgr.ndim == 2:
         return bgr

@@ -88,6 +88,10 @@ class App:
 
         self._feature_phase = FeaturePhase.OFF
         self._feature_resumed = False
+        # Only write the map when it changed, and never over a file we
+        # failed to read without backing it up first.
+        self._feature_db_dirty = False
+        self._feature_db_load_refused = False
 
         # Initial GL state
         glClearColor(0.12, 0.14, 0.18, 1.0)
@@ -377,30 +381,50 @@ class App:
             map_id = os.path.splitext(os.path.basename(hmap))[0]
         else:
             map_id = "synthetic"
-        return os.path.join("data", "feature_maps", f"{map_id}.json")
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        return os.path.join(root, "data", "feature_maps", f"{map_id}.json")
 
     def _save_feature_db(self):
-        if self._feature_phase == FeaturePhase.OFF:
+        if self._feature_phase == FeaturePhase.OFF or not self._feature_db_dirty:
             return
-        self.feature_map.save_to_json(
-            self._feature_db_path(),
-            self._terrain_meta(),
-            self.terrain.heightmap_path,
-        )
+        path = self._feature_db_path()
+        if self._feature_db_load_refused and os.path.exists(path):
+            backup = self._backup_path(path)
+            try:
+                os.replace(path, backup)
+            except OSError as exc:
+                notify(f"[App] Not saving: could not back up old map ({exc}).")
+                return
+            notify(f"[App] Unreadable map kept as {backup}.")
+        self._feature_db_load_refused = False
+        if self.feature_map.save_to_json(
+                path, self._terrain_meta(), self.terrain.heightmap_path):
+            self._feature_db_dirty = False
+
+    @staticmethod
+    def _backup_path(path: str) -> str:
+        """First unused ``<name>.bak.json`` / ``<name>.bakN.json``."""
+        stem = os.path.splitext(path)[0]
+        backup, n = f"{stem}.bak.json", 1
+        while os.path.exists(backup):
+            n += 1
+            backup = f"{stem}.bak{n}.json"
+        return backup
 
     def _load_feature_db_on_pre(self):
         path = self._feature_db_path()
-        if not self.feature_map.load_from_json(path, self._terrain_meta()):
+        loaded = self.feature_map.load_from_json(path, self._terrain_meta())
+        self._feature_db_load_refused = not loaded and os.path.isfile(path)
+        if not loaded:
             return
+        self._feature_db_dirty = False
 
         self._feature_resumed = True
         pose = self.camera.get_pose()
         matched = self.feature_map.find_view_at_pose(pose)
         if matched is not None:
             self.feature_map.activate_view(matched.view_index)
-            _, _, vp_w, vp_h = self.renderer.camera_viewport
-            self.feature_map.sync_picks_to_picker(
-                self.picker, vp_w=vp_w, vp_h=vp_h)
+            self.feature_map.sync_picks_to_picker(self.picker)
             self._show_tracker_markers = True
         elif self.feature_map.active_view_index >= 0:
             self.feature_map.activate_view(self.feature_map.active_view_index)
@@ -423,8 +447,7 @@ class App:
             use_alt_lighting=False,
         )
         self.feature_map.register_view(view.pose, rgb, vp_w=vp_w, vp_h=vp_h)
-        self.feature_map.sync_picks_to_picker(
-            self.picker, vp_w=vp_w, vp_h=vp_h)
+        self.feature_map.sync_picks_to_picker(self.picker)
         self._show_tracker_markers = True
         if self.mode == AppMode.PICK:
             self.picker.true_camera = Camera()
@@ -466,10 +489,8 @@ class App:
             use_alt_lighting=False,
         )
         self.feature_map.register_view(pose, rgb, vp_w=vp_w, vp_h=vp_h)
-        self.feature_map.sync_picks_to_picker(
-            self.picker, vp_w=vp_w, vp_h=vp_h)
+        self.feature_map.sync_picks_to_picker(self.picker)
         self._show_tracker_markers = True
-        self._save_feature_db()
 
     @staticmethod
     def _poses_match(a: dict, b: dict,
@@ -640,8 +661,11 @@ class App:
                 notify("[App] No keypoints on active view — press V to register.")
                 return
             cv_y = float(cvh - 1 - local_y)
+            # Keypoints may predate a window resize: search in their frame.
+            click = feature_matcher.remap_pt2d(
+                (local_x, cv_y), (cvw, cvh), view.kp_viewport)
             kp_idx, pt = feature_matcher.snap_to_nearest_keypoint(
-                float(local_x), cv_y, view.keypoints)
+                float(click[0]), float(click[1]), view.keypoints)
             if kp_idx is None:
                 notify("[App] No keypoint near click — try closer to a dot.")
                 return
@@ -649,7 +673,8 @@ class App:
                 self.picker.clear_pending_pt2d()
                 return
             self.picker.set_pending_pt2d(
-                np.array(pt, dtype=np.float64), cvw, cvh)
+                feature_matcher.remap_pt2d(pt, view.kp_viewport, (cvw, cvh)),
+                cvw, cvh)
             return
 
         if (self.mode == AppMode.PICK
@@ -693,10 +718,9 @@ class App:
         if lm is None:
             return
 
-        _, _, vp_w, vp_h = self.renderer.camera_viewport
-        self.feature_map.sync_picks_to_picker(
-            self.picker, vp_w=vp_w, vp_h=vp_h)
+        self.feature_map.sync_picks_to_picker(self.picker)
         self._show_tracker_markers = True
+        self._feature_db_dirty = True
         self._save_feature_db()
 
     def update(self):
@@ -740,8 +764,7 @@ class App:
             view = self.feature_map.active_view
             if view is not None and self.mode == AppMode.PICK:
                 ref_kps = view.keypoints
-                if view.viewport_w > 0 and view.viewport_h > 0:
-                    ref_kp_vp = (view.viewport_w, view.viewport_h)
+                ref_kp_vp = view.kp_viewport
 
         state = {
             "mode":         self.mode,

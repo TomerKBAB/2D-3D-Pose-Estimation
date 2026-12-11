@@ -22,6 +22,7 @@ from OpenGL.GL import *
 from OpenGL.GLU import *
 
 from core.camera   import Camera
+from picking.feature_matcher import remap_pt2d
 from utils.gl_helpers import (
     setup_lighting, setup_lighting_alt, disable_lighting,
     set_perspective, set_ortho_2d,
@@ -586,13 +587,6 @@ class Renderer:
         if not keypoints or vp_w <= 0 or vp_h <= 0:
             return
 
-        sx = sy = 1.0
-        if ref_viewport is not None:
-            ref_w, ref_h = ref_viewport
-            if ref_w > 0 and ref_h > 0:
-                sx = vp_w / ref_w
-                sy = vp_h / ref_h
-
         glViewport(vp_x, vp_y, vp_w, vp_h)
         glMatrixMode(GL_PROJECTION)
         glPushMatrix()
@@ -608,9 +602,8 @@ class Renderer:
         glColor3f(0.2, 0.85, 1.0)
         glBegin(GL_POINTS)
         for kp in keypoints:
-            local_x = kp.pt[0] * sx
-            local_gl_y = vp_h - 1 - kp.pt[1] * sy
-            glVertex2f(local_x, local_gl_y)
+            x, y = remap_pt2d(kp.pt, ref_viewport or (0, 0), (vp_w, vp_h))
+            glVertex2f(x, vp_h - 1 - y)
         glEnd()
         glPointSize(1.0)
 

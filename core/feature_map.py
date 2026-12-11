@@ -42,8 +42,9 @@ class ReferenceView:
     descriptors: np.ndarray = field(
         default_factory=lambda: np.zeros((0, 32), dtype=np.uint8))
     picks: list[Landmark] = field(default_factory=list)
-    viewport_w: int = 0
+    viewport_w: int = 0     # frame the saved landmarks' kp_pt2d refer to
     viewport_h: int = 0
+    kp_viewport: tuple[int, int] = (0, 0)   # frame ``keypoints`` were found in
 
 
 def _pose_to_dict(pose: dict) -> dict:
@@ -102,20 +103,6 @@ def _set_landmark_uv(lm: Landmark, view: ReferenceView) -> None:
     if view.viewport_w > 0 and view.viewport_h > 0:
         lm.kp_uv = lm.kp_pt2d / np.array(
             [view.viewport_w, view.viewport_h], dtype=np.float64)
-
-
-def _landmark_display_pt2d(
-    lm: Landmark, view: ReferenceView, vp_w: int, vp_h: int,
-) -> np.ndarray:
-    """Scale stored keypoint coords to the current camera viewport."""
-    if lm.kp_uv is not None and vp_w > 0 and vp_h > 0:
-        return lm.kp_uv * np.array([vp_w, vp_h], dtype=np.float64)
-    if (view.viewport_w > 0 and view.viewport_h > 0
-            and vp_w > 0 and vp_h > 0):
-        return lm.kp_pt2d * np.array(
-            [vp_w / view.viewport_w, vp_h / view.viewport_h],
-            dtype=np.float64)
-    return lm.kp_pt2d.copy()
 
 
 class FeatureMap:
@@ -197,9 +184,7 @@ class FeatureMap:
         self.clear_pending()
         return view
 
-    def sync_picks_to_picker(
-        self, picker, *, vp_w: int = 0, vp_h: int = 0,
-    ) -> None:
+    def sync_picks_to_picker(self, picker) -> None:
         """Copy active view picks into picker for on-screen overlays."""
         view = self.active_view
         picker.picks.clear()
@@ -208,15 +193,11 @@ class FeatureMap:
         if view is None:
             return
         for lm in view.picks:
-            pick = {
-                "pt2d": _landmark_display_pt2d(lm, view, vp_w, vp_h),
-                "pt3d": lm.pt3d.copy(),
-            }
-            if lm.kp_uv is not None:
-                pick["pt2d_uv"] = lm.kp_uv.copy()
-            elif view.viewport_w > 0 and view.viewport_h > 0:
-                pick["pt2d_uv"] = lm.kp_pt2d / np.array(
-                    [view.viewport_w, view.viewport_h], dtype=np.float64)
+            pick = {"pt2d": lm.kp_pt2d.copy(), "pt3d": lm.pt3d.copy()}
+            if view.viewport_w > 0 and view.viewport_h > 0:
+                # The picker maps this to the current viewport via camera rays.
+                pick["capture_vp_w"] = view.viewport_w
+                pick["capture_vp_h"] = view.viewport_h
             picker.picks.append(pick)
             picker.trackers.append(lm.pt3d.copy())
 
@@ -232,8 +213,11 @@ class FeatureMap:
         x, y = float(kp.pt[0]), float(kp.pt[1])
         max_dist = feature_matcher.SNAP_MAX_DIST
         for lm in view.picks:
-            dx = float(lm.kp_pt2d[0]) - x
-            dy = float(lm.kp_pt2d[1]) - y
+            lx, ly = feature_matcher.remap_pt2d(
+                lm.kp_pt2d, (view.viewport_w, view.viewport_h),
+                view.kp_viewport)
+            dx = float(lx) - x
+            dy = float(ly) - y
             if (dx * dx + dy * dy) ** 0.5 <= max_dist:
                 return True
         return False
@@ -243,32 +227,11 @@ class FeatureMap:
     ) -> None:
         kps, desc = feature_matcher.detect_and_compute(
             self.detector, image_rgb)
+        # Saved landmarks are deliberately left alone: rebinding them to the
+        # nearest fresh keypoint would silently rewrite the map.
         view.keypoints = kps
         view.descriptors = desc
-        self._remap_landmark_kp_indices(view)
-
-    def _remap_landmark_kp_indices(self, view: ReferenceView) -> None:
-        if not view.keypoints:
-            for lm in view.picks:
-                lm.kp_index = -1
-            return
-        for lm in view.picks:
-            if (lm.kp_uv is not None
-                    and view.viewport_w > 0 and view.viewport_h > 0):
-                ref_x = float(lm.kp_uv[0] * view.viewport_w)
-                ref_y = float(lm.kp_uv[1] * view.viewport_h)
-            else:
-                ref_x = float(lm.kp_pt2d[0])
-                ref_y = float(lm.kp_pt2d[1])
-            kp_idx, _ = feature_matcher.snap_to_nearest_keypoint(
-                ref_x, ref_y, view.keypoints, max_dist=1e9,
-            )
-            lm.kp_index = kp_idx if kp_idx is not None else -1
-            if lm.kp_index >= 0:
-                kp = view.keypoints[lm.kp_index]
-                lm.kp_pt2d = np.array([kp.pt[0], kp.pt[1]], dtype=np.float64)
-                lm.descriptor = view.descriptors[lm.kp_index].copy()
-                _set_landmark_uv(lm, view)
+        view.kp_viewport = (image_rgb.shape[1], image_rgb.shape[0])
 
     def register_view(
         self,
@@ -288,8 +251,9 @@ class FeatureMap:
 
         existing = self.find_view_at_pose(pose)
         if existing is not None:
-            existing.viewport_w = vp_w
-            existing.viewport_h = vp_h
+            if not existing.picks or existing.viewport_w <= 0:
+                existing.viewport_w = vp_w
+                existing.viewport_h = vp_h
             self._compute_view_features(existing, image_rgb)
             self.activate_view(existing.view_index)
             n_kp = len(existing.keypoints)
@@ -345,12 +309,14 @@ class FeatureMap:
             return None
 
         kp = view.keypoints[self.pending_kp_index]
+        pt2d = feature_matcher.remap_pt2d(
+            kp.pt, view.kp_viewport, (view.viewport_w, view.viewport_h))
         lm = Landmark(
             landmark_id=self._next_landmark_id,
             descriptor=self.pending_descriptor.copy(),
             pt3d=pt3d.copy(),
             ref_view_index=view.view_index,
-            kp_pt2d=np.array([kp.pt[0], kp.pt[1]], dtype=np.float64),
+            kp_pt2d=pt2d,
             kp_index=self.pending_kp_index,
         )
         _set_landmark_uv(lm, view)
@@ -467,31 +433,39 @@ class FeatureMap:
                   f"(register views + landmarks again) and re-save.")
             return False
 
+        # Parse everything first so a broken file cannot half-replace the map.
+        try:
+            views: list[ReferenceView] = []
+            for vdata in data.get("reference_views", []):
+                view_index = int(vdata["view_index"])
+                picks = [
+                    _landmark_from_dict(
+                        pd, view_index, detector_name=self.detector_name)
+                    for pd in vdata.get("picks", [])
+                ]
+                view = ReferenceView(
+                    view_index=view_index,
+                    pose=_pose_from_dict(vdata["pose"]),
+                    picks=picks,
+                    viewport_w=int(vdata.get("viewport_w", 0)),
+                    viewport_h=int(vdata.get("viewport_h", 0)),
+                )
+                for lm in picks:
+                    if lm.kp_uv is None:
+                        _set_landmark_uv(lm, view)
+                views.append(view)
+            next_id = int(data.get(
+                "next_landmark_id", sum(len(v.picks) for v in views)))
+            active = int(data.get("active_view_index", -1))
+        except (KeyError, TypeError, ValueError, AttributeError) as exc:
+            notify(f"[FeatureMap] Map file is malformed: {exc!r}")
+            return False
+
         self.clear()
-        self.reference_views.clear()
-
-        for vdata in data.get("reference_views", []):
-            view_index = int(vdata["view_index"])
-            picks = [
-                _landmark_from_dict(
-                    pd, view_index, detector_name=self.detector_name)
-                for pd in vdata.get("picks", [])
-            ]
-            view = ReferenceView(
-                view_index=view_index,
-                pose=_pose_from_dict(vdata["pose"]),
-                picks=picks,
-                viewport_w=int(vdata.get("viewport_w", 0)),
-                viewport_h=int(vdata.get("viewport_h", 0)),
-            )
-            for lm in picks:
-                if lm.kp_uv is None:
-                    _set_landmark_uv(lm, view)
-            self.reference_views.append(view)
-
+        self.reference_views.extend(views)
         self._rebuild_landmarks_flat()
-        self._next_landmark_id = int(data.get("next_landmark_id", len(self.landmarks)))
-        self._active_view_index = int(data.get("active_view_index", -1))
+        self._next_landmark_id = next_id
+        self._active_view_index = active
         return True
 
     def save_to_json(self, path: str, terrain_meta: dict,
@@ -521,8 +495,13 @@ class FeatureMap:
         try:
             with open(path, encoding="utf-8") as f:
                 data = json.load(f)
-        except (OSError, json.JSONDecodeError) as exc:
+        except (OSError, ValueError) as exc:
             notify(f"[FeatureMap] Load failed: {exc}")
+            return False
+
+        if (not isinstance(data, dict)
+                or not isinstance(data.get("terrain", {}), dict)):
+            notify("[FeatureMap] Load failed: not a feature map file.")
             return False
 
         saved_terrain = data.get("terrain", {})
