@@ -30,6 +30,13 @@ from utils.user_messages import notify
 from core.camera import Camera
 
 
+# Feature matches contain many wrong pairs, and RANSAC can always "agree" on
+# the 4-5 points it was fitted to, even from a place the map does not cover.
+# Measured on map1: requiring 6 rejects nearly all bad poses (rare ones still
+# reach 6), while requiring 7 starts losing many good captures.
+FEATURE_MIN_INLIERS = 6
+
+
 class Picker:
     """Manages manual 2D–3D correspondences and PnP pose estimation."""
 

@@ -38,7 +38,7 @@ from core.app_state import (
     composite_state,
     evaluate_control,
 )
-from picking.picker import Picker
+from picking.picker import FEATURE_MIN_INLIERS, Picker
 from picking import feature_matcher
 from ui.renderer    import Renderer
 from utils.gl_helpers import BACKGROUND_COLOR
@@ -616,9 +616,13 @@ class App:
             correspondences, viewport_w=vp_w, viewport_h=vp_h)
         self.picker.true_camera = Camera()
         self.picker.true_camera.set_pose(true_pose)
-        computed = self.picker.compute_pose(vp_w, vp_h)
+        computed = self.picker.compute_pose(
+            vp_w, vp_h, min_inliers=FEATURE_MIN_INLIERS)
         if computed is None:
-            notify("[App] Feature capture failed — pose not saved.")
+            self.picker.restore(None, quiet=True)
+            notify(f"[App] Capture rejected: fewer than {FEATURE_MIN_INLIERS} "
+                   f"matches agree on a pose, so nothing was saved. "
+                   f"Move closer to a mapped view.")
             return
 
         computed_pose = computed.get_pose()
