@@ -12,6 +12,7 @@ Usage
 The file is a flat array of ``size * size`` bytes (uint8, row-major).
 """
 
+import os
 import sys
 import math
 import numpy as np
@@ -94,9 +95,10 @@ def main():
     # Optionally also save a PNG preview
     try:
         import cv2 # type: ignore
-        png_path = out_path.replace(".raw", ".png")
-        cv2.imwrite(png_path, hmap)
-        print(f"Preview PNG:       {png_path}")
+        png_path = os.path.splitext(out_path)[0] + ".png"
+        if png_path != out_path:      # never overwrite the RAW output
+            cv2.imwrite(png_path, hmap)
+            print(f"Preview PNG:       {png_path}")
     except Exception:
         pass
 

@@ -74,8 +74,8 @@ a terminal auto-activates `.venv` when `.vscode/settings.json` is present.
 **Linux** — you may also need system OpenGL / GLUT libraries:
 
 ```bash
-sudo apt install libgl1 freeglut3-dev   # Debian/Ubuntu
-sudo dnf install mesa-libGL freeglut-devel  # Fedora
+sudo apt install libgl1 libglu1-mesa freeglut3-dev   # Debian/Ubuntu
+sudo dnf install mesa-libGL mesa-libGLU freeglut-devel  # Fedora
 ```
 
 ---
@@ -312,7 +312,8 @@ stateDiagram-v2
 1. Fly with the navigation keys above.
 2. Press **R** to start recording.
 3. Move to viewpoints and press **B** to bookmark each pose.
-4. Press **Ctrl+R** to enter playback (while still recording, or press **R** first to stop).
+4. Press **Ctrl+R** to enter playback while still recording (it is rejected after
+   **R** has stopped the recording).
 5. Use **←/→** or **Page Up/Page Down** to step through poses.
 6. Press **R** to return to record; press **R** again to stop recording and return to navigation.
 

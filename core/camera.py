@@ -74,8 +74,9 @@ class Camera:
 
     XY_MOVE_SPEED   = 0.15   # units per frame (W/A/S/D, planar motion)
     YAW_SPEED       = 0.015  # radians per frame (left/right arrows)
-    PITCH_SPEED     = 0.025  # radians per frame (page up/down)
-    HEIGHT_SPEED    = 0.15   # units per frame (up/down arrows)
+    PITCH_SPEED     = 0.025  # radians per frame (up/down arrows)
+    HEIGHT_SPEED    = 0.15   # units per frame (page up/down)
+    MAX_PITCH_DEG   = 85.0   # stops the camera flipping over the vertical
 
     def __init__(self,
                  position: np.ndarray = None,
@@ -119,10 +120,19 @@ class Camera:
         self._orientation /= np.linalg.norm(self._orientation)
 
     def _apply_pitch(self, angle: float):
-        """Rotate around camera-local X (pitch)."""
+        """Rotate around camera-local X (pitch), up to MAX_PITCH_DEG."""
+        before = self._orientation.copy()
+        old_steep, old_up = abs(self.forward[1]), self.up[1]
         q = _quat_from_axis_angle(self.right, angle)
         self._orientation = _quat_mul(q, self._orientation)
         self._orientation /= np.linalg.norm(self._orientation)
+
+        # A pose already past the limit may still pitch back towards level.
+        limit = math.sin(math.radians(self.MAX_PITCH_DEG))
+        steep = abs(self.forward[1])
+        if ((steep > limit and steep > old_steep)
+                or (self.up[1] < 0 <= old_up)):
+            self._orientation = before
 
     # movement
 

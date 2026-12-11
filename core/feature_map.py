@@ -480,7 +480,8 @@ class FeatureMap:
             notify(f"[FeatureMap] Save failed: {exc}")
             return False
 
-    def load_from_json(self, path: str, terrain_meta: dict) -> bool:
+    def load_from_json(self, path: str, terrain_meta: dict,
+                       heightmap_path: str | None = None) -> bool:
         if not os.path.isfile(path):
             return False
         try:
@@ -503,6 +504,11 @@ class FeatureMap:
 
         if not self.from_dict(data):
             return False
+
+        saved_hmap = data.get("heightmap_path")
+        if (saved_hmap and heightmap_path and os.path.basename(str(saved_hmap))
+                != os.path.basename(heightmap_path)):
+            notify(f"[FeatureMap] Warning: map was built on {saved_hmap}.")
 
         n_views = self.view_count
         n_lm = self.landmark_count

@@ -18,5 +18,15 @@ class PosesMatchTests(unittest.TestCase):
         self.assertFalse(poses_match(_yawed(0), _yawed(0.86)))
 
 
+class PitchTests(unittest.TestCase):
+    def test_pitch_stops_short_of_vertical_both_ways(self):
+        for step in (Camera.pitch_up, Camera.pitch_down):
+            cam = Camera()
+            for _ in range(200):
+                step(cam)
+            self.assertGreater(cam.up[1], 0.0)
+            self.assertLessEqual(abs(cam.forward[1]), math.sin(math.radians(85)))
+
+
 if __name__ == "__main__":
     unittest.main()

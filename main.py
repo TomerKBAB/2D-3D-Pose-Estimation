@@ -9,12 +9,12 @@ Optional CLI: ``python main.py <heightmap>`` sets HEIGHTMAP_PATH for Terrain.
 Controls (summary; see README.md for full mode tables)
 ------------------------------------------------------
 Navigate: W/S forward-back, A/D strafe, arrows yaw/pitch,
-          Page Up/Down or ,/. vertical, scroll zoom Global View,
+          Page Up/Down vertical, scroll zoom Global View,
           Home reset Global View,
           R record, I trackers mode, F feature mode,
           V ref view (feature PRE), Ctrl+R playback
 Trackers: I off, B capture, N/M step captures, T diff overlay
-Playback: Left/Right or Page Up/Down step poses; Ctrl+R exit
+Playback: Left/Right or Page Up/Down step poses; R back to record
 Pick:     P toggle; click Camera View (2D) then Global View (3D);
           C compute pose (≥4 pairs); X clear, T diff overlay, O crosshair
 ESC       : quit
@@ -23,6 +23,8 @@ ESC       : quit
 import sys
 import glfw  # pyright: ignore[reportMissingImports]
 from OpenGL.GL import *
+from OpenGL.GLUT import glutBitmapCharacter
+from OpenGL.error import NullFunctionError
 
 from core.app import App
 
@@ -45,7 +47,19 @@ def main():
     glfw.make_context_current(window)
     glfw.swap_interval(1)            # vsync
 
-    app = App(window, width, height)
+    missing = ("Missing OpenGL libraries (GLU / GLUT). On Debian/Ubuntu: "
+               "sudo apt install libglu1-mesa freeglut3-dev")
+    if not bool(glutBitmapCharacter):
+        glfw.terminate()
+        sys.exit(missing)
+    try:
+        app = App(window, width, height)
+    except NullFunctionError as exc:
+        glfw.terminate()
+        sys.exit(f"{missing}\n{exc}")
+    except (FileNotFoundError, ValueError) as exc:
+        glfw.terminate()
+        sys.exit(str(exc))
     fb_w, fb_h = glfw.get_framebuffer_size(window)
     app.on_resize(window, fb_w, fb_h)
 

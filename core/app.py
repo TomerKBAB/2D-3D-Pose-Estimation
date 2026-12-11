@@ -414,7 +414,8 @@ class App:
 
     def _load_feature_db_on_pre(self):
         path = self._feature_db_path()
-        loaded = self.feature_map.load_from_json(path, self._terrain_meta())
+        loaded = self.feature_map.load_from_json(
+            path, self._terrain_meta(), self.terrain.heightmap_path)
         self._feature_db_load_refused = not loaded and os.path.isfile(path)
         if not loaded:
             return

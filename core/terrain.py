@@ -45,10 +45,9 @@ class Terrain:
                  raw_height: int = None):
         self.scale_xz = scale_xz
         self.scale_y  = scale_y
-        if heightmap_path is not None and os.path.exists(heightmap_path):
-            self.heightmap_path: str | None = heightmap_path
-        else:
-            self.heightmap_path = None
+        if heightmap_path is not None and not os.path.isfile(heightmap_path):
+            raise FileNotFoundError(f"Heightmap not found: {heightmap_path}")
+        self.heightmap_path: str | None = heightmap_path
 
         hmap = self._load_heightmap(heightmap_path, grid_w, grid_d,
                                     raw_width, raw_height)
@@ -70,20 +69,24 @@ class Terrain:
     def _load_heightmap(self, path, grid_w, grid_d,
                         raw_width, raw_height) -> np.ndarray:
         """Return a float [0,1] array of shape (depth, width)."""
-        if path is None or not os.path.exists(path):
+        if path is None:
             return self._synthetic(grid_w, grid_d)
 
         ext = os.path.splitext(path)[1].lower()
 
         if ext == ".raw":
             data = np.fromfile(path, dtype=np.uint8)
-            w = raw_width  or (int(math.sqrt(data.size)) if data.size else grid_w)
-            h = raw_height or (data.size // w)
+            w = raw_width  or math.isqrt(data.size)
+            h = raw_height or (data.size // w if w else 0)
+            if w < 2 or h < 2 or w * h != data.size:
+                raise ValueError(
+                    f"RAW heightmap {path} has {data.size} bytes, which is not "
+                    f"a square grid.")
             hmap = data[:w*h].reshape(h, w).astype(np.float32) / 255.0
         else:
             img  = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
             if img is None:
-                return self._synthetic(grid_w, grid_d)
+                raise ValueError(f"Cannot read heightmap image: {path}")
             hmap = img.astype(np.float32) / 255.0
 
         # Optionally downsample large heightmaps

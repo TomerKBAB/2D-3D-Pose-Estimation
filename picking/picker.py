@@ -13,7 +13,7 @@ Pose estimation
 ---------------
 When ≥4 correspondences exist, call ``compute_pose()``:
   • Builds the camera intrinsics matrix K from viewport dimensions + FOV.
-  • Calls ``cv2.solvePnPRansac``; falls back to ``cv2.solvePnP`` (ITERATIVE).
+  • Calls ``cv2.solvePnPRansac``, then refines the pose on the inliers.
   • Returns (rvec, tvec) and constructs an estimated Camera object.
 """
 

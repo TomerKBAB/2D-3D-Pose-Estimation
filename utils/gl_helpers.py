@@ -119,6 +119,17 @@ def draw_ground_grid(size: float = 20.0, step: float = 1.0, y: float = -0.05):
 
 # text rendering
 
+# GLUT bitmap fonts only cover Latin-1, so symbols outside it draw nothing.
+_ASCII_FALLBACKS = str.maketrans({
+    "→": "->", "←": "<-", "↑": "Up", "↓": "Down",
+    "≥": ">=", "≤": "<=", "—": "-", "–": "-", "•": "*", "…": "...",
+})
+
+
+def printable_text(text: str) -> str:
+    """``text`` with symbols the bitmap fonts lack replaced by ASCII."""
+    return text.translate(_ASCII_FALLBACKS)
+
 _glut_initialised = False
 
 def _ensure_glut():
@@ -144,7 +155,7 @@ def draw_text_2d(x: int, y: int, text: str,
     glDisable(GL_LIGHTING)
     glColor3f(*color)
     glRasterPos2i(x, y)
-    for ch in text:
+    for ch in printable_text(text):
         try:
             glutBitmapCharacter(font, ord(ch))
         except Exception:
@@ -312,7 +323,7 @@ def text_width(text: str, font=None) -> int:
         font = GLUT_BITMAP_HELVETICA_12  # type: ignore
     _ensure_glut()
     width = 0
-    for ch in text:
+    for ch in printable_text(text):
         try:
             width += glutBitmapWidth(font, ord(ch))
         except Exception:

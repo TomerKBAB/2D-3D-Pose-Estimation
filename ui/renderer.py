@@ -742,7 +742,7 @@ class Renderer:
         "feature/pre": ("Feature",
                         "V ref view  Enter → run  P map landmark  F off"),
         "feature/pre_pick": ("Feature pick",
-                             "click 2D  click 3D"),
+                             "click 2D  click 3D  N/M view  P done  F off"),
         "feature/run": ("Feature",
                         "B capture  N/M step  T diff  F off"),
     }
