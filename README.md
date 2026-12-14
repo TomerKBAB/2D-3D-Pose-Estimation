@@ -40,6 +40,45 @@ If `Activate.ps1` is blocked, allow scripts for your user account once:
 Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned
 ```
 
+**Ubuntu (first time)** — install the system packages, then create the project
+virtual environment (run from the repository root):
+
+```bash
+sudo apt update
+```
+
+```bash
+sudo apt install python3-venv libgl1 libglu1-mesa libglut-dev
+```
+
+```bash
+python3 -m venv .venv
+```
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+pip install -r requirements.txt
+```
+
+**Run** (after setup):
+
+```bash
+source .venv/bin/activate
+```
+
+```bash
+python main.py
+```
+
+Ubuntu has no `python` command outside the virtual environment, so activate
+`.venv` in each new terminal before using the commands below. If something fails,
+see [Ubuntu troubleshooting](#ubuntu-troubleshooting).
+
+---
+
 With a bundled heightmap:
 
 ```bash
@@ -71,12 +110,22 @@ Python packages from `pip` are usually enough. Use a GPU driver that supports
 OpenGL 2.1. Bitmap HUD text uses GLUT via PyOpenGL. In Cursor/VS Code, opening
 a terminal auto-activates `.venv` when `.vscode/settings.json` is present.
 
-**Linux** — you may also need system OpenGL / GLUT libraries:
+**Ubuntu / Debian** — follow the Ubuntu steps in [Quick start](#quick-start).
+
+**Fedora** — you may also need system OpenGL / GLUT libraries:
 
 ```bash
-sudo apt install libgl1 libglu1-mesa freeglut3-dev   # Debian/Ubuntu
-sudo dnf install mesa-libGL mesa-libGLU freeglut-devel  # Fedora
+sudo dnf install mesa-libGL mesa-libGLU freeglut-devel
 ```
+
+### Ubuntu troubleshooting
+
+| Problem | Fix |
+| ------- | --- |
+| `ensurepip is not available` when creating `.venv` | Install `python3-venv`, delete the partial `.venv` folder, and create it again |
+| `error: externally-managed-environment` from `pip` | Activate `.venv` first; do not install into the system Python |
+| `Missing OpenGL libraries (GLU / GLUT)` | Run the `sudo apt install` command from [Quick start](#quick-start) |
+| The window does not open or draws wrongly on a Wayland session | Wayland normally works as is. If not, try X11 (XWayland): `PYGLFW_LIBRARY_VARIANT=x11 PYOPENGL_PLATFORM=x11 python main.py` |
 
 ---
 
